@@ -1,8 +1,10 @@
-"""Servidor TTS local. Mantiene Qwen3-TTS cargado y reproduce lo que recibe.
+"""Servidor TTS local. Mantiene Qwen3-TTS cargado y reproduce lo que recibe mientras lo genera.
+
+Usa el motor acelerado y se ejecuta con rapido/.venv. La versión anterior está en el primer commit.
 
 GET  /estado  -> estado y métricas de la última frase
 POST /hablar  -> {"texto": "...", "modo": "resumen"}; responde al instante y habla en segundo plano
-                 opcionales: "lote" (fragmentos simultáneos) y "reproducir" (false solo mide)
+                 opcional: "reproducir" (false solo mide)
 POST /callar  -> detiene el audio y descarta lo pendiente
 POST /salir   -> cierra el servidor y libera la memoria
 """
@@ -13,26 +15,24 @@ import re
 import sys
 import threading
 import time
-import winsound
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
+sys.path.insert(0, str(RAIZ / "rapido"))
 PUERTO = 8765
 INACTIVIDAD_S = 15 * 60  # se cierra solo para no retener VRAM
 VRAM_MINIMA_GB = 3.5     # con menos memoria libre se usa la CPU
 MAX_CARACTERES = 6000
-MAX_FRAGMENTO = 110      # el texto se parte en fragmentos de este tamaño
-PRIMER_FRAGMENTO = 60    # los primeros son más cortos para empezar a hablar antes
-PRIMER_LOTE = 3
-LOTE = 9                 # fragmentos que se generan a la vez en la GPU
+MAX_BLOQUE = 450         # el motor admite unos 2 minutos de audio seguidos
+MAX_FRAGMENTO = 110      # en la CPU se generan frases sueltas
+HZ = 24000
 REF_AUDIO = str(RAIZ / "ref" / "referencia.mp3")
 REF_TEXTO = "Hola, soy Jarvis. Todos los sistemas están en línea. ¿En qué puedo ayudarte hoy?"
 
 estado = {"listo": False, "dispositivo": None, "carga_s": None, "ultima": None, "error": None}
 cola: "queue.Queue[dict]" = queue.Queue(maxsize=5)
-altavoz: "queue.Queue[tuple[int, str, float]]" = queue.Queue()
-callado = threading.Event()
+altavoz: "queue.Queue[tuple]" = queue.Queue()  # (turno, onda, recibido); onda None = fin
 turno = 0  # aumenta con cada /callar; lo de turnos anteriores se descarta
 ultimo_uso = time.monotonic()
 
@@ -43,66 +43,106 @@ def registrar(**datos):
         f.write(json.dumps(datos, ensure_ascii=False) + "\n")
 
 
-def fragmentar(texto):
-    """Parte el texto en frases: une las muy cortas y divide las largas."""
+def fragmentar(texto, maximo):
+    """Agrupa las frases en bloques de hasta «maximo» caracteres y divide las que no caben."""
     partes = []
     for frase in re.split(r"(?<=[.!?…;])\s+|\n+", texto):
-        while len(frase) > (limite := PRIMER_FRAGMENTO if len(partes) < PRIMER_LOTE else MAX_FRAGMENTO):
-            corte = frase.rfind(", ", limite // 3, limite) + 1 or frase.rfind(" ", 0, limite)
-            corte = corte if corte > 0 else limite
+        while len(frase) > maximo:
+            corte = frase.rfind(", ", maximo // 3, maximo) + 1 or frase.rfind(" ", 0, maximo)
+            corte = corte if corte > 0 else maximo
             partes.append(frase[:corte].strip())
             frase = frase[corte:].strip()
-        if partes and len(partes[-1]) + len(frase) < PRIMER_FRAGMENTO:
+        if partes and len(partes[-1]) + len(frase) < maximo:
             partes[-1] += " " + frase
-        elif frase.strip():
+        else:
             partes.append(frase.strip())
     return [p for p in partes if re.search(r"\w", p)]
 
 
 def reproducir():
+    """Escribe el audio en la tarjeta de sonido según llega; /callar lo corta al momento."""
     global ultimo_uso
+    import sounddevice as sd
+
+    salida = None
     while True:
-        de_turno, archivo, duracion = altavoz.get()
+        de_turno, onda, recibido = altavoz.get()
         try:
-            callado.clear()
-            if de_turno == turno and not (RAIZ / "SILENCIO").exists():
-                # Asíncrono: así /callar puede cortarlo a mitad de frase.
-                winsound.PlaySound(archivo, winsound.SND_FILENAME | winsound.SND_ASYNC)
-                if callado.wait(duracion + 0.05):
-                    winsound.PlaySound(None, 0)
+            vigente = de_turno == turno and not (RAIZ / "SILENCIO").exists()
+            if vigente and onda is not None:
+                if salida is None:
+                    # Reiniciar PortAudio hace que respete la salida elegida ahora en Windows.
+                    sd._terminate()
+                    sd._initialize()
+                    salida = sd.OutputStream(samplerate=HZ, channels=1, dtype="float32")
+                    salida.start()
+                    estado["sonido_s"] = round(time.monotonic() - recibido, 2)
+                for i in range(0, len(onda), HZ // 20):
+                    if de_turno != turno:
+                        vigente = False
+                        break
+                    salida.write(onda[i:i + HZ // 20].reshape(-1, 1))
+            if salida is not None and (onda is None or not vigente):
+                # stop() espera a que suene lo pendiente; abort() lo descarta.
+                salida.stop() if vigente else salida.abort()
+                salida.close()
+                salida = None
         except Exception as e:
+            salida = None
             registrar(evento="error_audio", error=repr(e))
         finally:
             ultimo_uso = time.monotonic()
-            Path(archivo).unlink(missing_ok=True)
             altavoz.task_done()
+
+
+def cargar():
+    """Devuelve el dispositivo y una función que genera el audio de un texto por trozos."""
+    import torch
+
+    elegido = os.environ.get("JARVIS_DISPOSITIVO")
+    if not elegido:
+        libre = torch.cuda.mem_get_info()[0] / 1e9 if torch.cuda.is_available() else 0
+        elegido = "cuda:0" if libre >= VRAM_MINIMA_GB else "cpu"
+    if elegido.startswith("cuda"):
+        from faster_qwen3_tts import FasterQwen3TTS
+        from motor import hablar
+
+        modelo = FasterQwen3TTS.from_pretrained(str(RAIZ / "modelo"), device=elegido, local_files_only=True)
+
+        def generar(texto):
+            for bloque in fragmentar(texto, MAX_BLOQUE):
+                # El límite evita que un fallo del modelo lo deje hablando sin fin.
+                yield from hablar(modelo, bloque, REF_AUDIO, REF_TEXTO, max_codigos=100 + 3 * len(bloque))
+    else:
+        from qwen_tts import Qwen3TTSModel
+
+        modelo = Qwen3TTSModel.from_pretrained(
+            str(RAIZ / "modelo"), device_map=elegido, dtype=torch.float32, attn_implementation="sdpa",
+        )
+        voz = modelo.create_voice_clone_prompt(ref_audio=REF_AUDIO, ref_text=REF_TEXTO)
+
+        def generar(texto):
+            for frase in fragmentar(texto, MAX_FRAGMENTO):
+                ondas, _ = modelo.generate_voice_clone(
+                    text=frase, language="Spanish", voice_clone_prompt=voz, max_new_tokens=400,
+                )
+                yield ondas[0]
+    # La primera frase es mucho más lenta: se gasta aquí, sin reproducirla.
+    for _ in generar("Sistemas listos."):
+        pass
+    return elegido, generar
 
 
 def trabajar():
     global ultimo_uso
     try:
+        inicio = time.perf_counter()
         import numpy as np
         import soundfile as sf
         import torch
-        from qwen_tts import Qwen3TTSModel
 
-        inicio = time.perf_counter()
-        elegido = os.environ.get("JARVIS_DISPOSITIVO")
-        if not elegido:
-            libre = torch.cuda.mem_get_info()[0] / 1e9 if torch.cuda.is_available() else 0
-            elegido = "cuda:0" if libre >= VRAM_MINIMA_GB else "cpu"
+        elegido, generar = cargar()
         gpu = elegido.startswith("cuda")
-        modelo = Qwen3TTSModel.from_pretrained(
-            str(RAIZ / "modelo"),
-            device_map=elegido,
-            dtype=torch.bfloat16 if gpu else torch.float32,
-            attn_implementation="sdpa",
-        )
-        voz = modelo.create_voice_clone_prompt(ref_audio=REF_AUDIO, ref_text=REF_TEXTO)
-        # La primera frase es mucho más lenta: se gasta aquí, sin reproducirla.
-        modelo.generate_voice_clone(
-            text="Sistemas listos.", language="Spanish", voice_clone_prompt=voz, max_new_tokens=60
-        )
         estado.update(listo=True, dispositivo=elegido, carga_s=round(time.perf_counter() - inicio, 1))
         registrar(evento="carga", **{k: estado[k] for k in ("dispositivo", "carga_s")})
     except Exception as e:
@@ -110,52 +150,38 @@ def trabajar():
         registrar(evento="error_carga", error=repr(e))
         os._exit(1)
 
-    numero = 0
     while True:
         pedido = cola.get()
         try:
             t = time.monotonic()
-            fragmentos = fragmentar(pedido["texto"])
-            lote = pedido["lote"]
             primero = None
             pausas = audio_s = fin_audio = 0.0
-            ondas_todas = []
-            i = 0
-            while i < len(fragmentos) and pedido["turno"] == turno:
-                grupo = fragmentos[i:i + (min(PRIMER_LOTE, lote) if i == 0 else lote)]
-                i += len(grupo)
-                ondas, sr = modelo.generate_voice_clone(
-                    text=grupo, language=["Spanish"] * len(grupo),
-                    voice_clone_prompt=voz * len(grupo), max_new_tokens=400,
-                )
+            ondas = []
+            for onda in generar(pedido["texto"]):
+                if pedido["turno"] != turno:
+                    break
                 ahora = time.monotonic() - t
-                duracion = sum(len(o) for o in ondas) / sr
                 if primero is None:
                     primero = ahora
                 else:
                     pausas += max(0.0, ahora - fin_audio)
-                fin_audio = max(ahora, fin_audio) + duracion
-                audio_s += duracion
-                ondas_todas.extend(ondas)
+                fin_audio = max(ahora, fin_audio) + len(onda) / HZ
+                audio_s += len(onda) / HZ
+                onda = np.asarray(onda, dtype=np.float32)
+                ondas.append(onda)
                 if pedido["reproducir"]:
-                    for onda in ondas:
-                        numero += 1
-                        archivo = str(RAIZ / "logs" / f"sonido_{numero}.wav")
-                        sf.write(archivo, onda, sr, subtype="PCM_16")
-                        altavoz.put((pedido["turno"], archivo, len(onda) / sr))
-            generar = time.monotonic() - t
-            if ondas_todas:
+                    altavoz.put((pedido["turno"], onda, pedido["recibido"]))
+            generar_s = time.monotonic() - t
+            if ondas:
                 sf.write(RAIZ / "logs" / f"ultima_{pedido['modo']}.wav",
-                         np.concatenate(ondas_todas), sr, subtype="PCM_16")
+                         np.concatenate(ondas), HZ, subtype="PCM_16")
             estado["ultima"] = {
                 "modo": pedido["modo"],
-                "lote": lote,
                 "caracteres": len(pedido["texto"]),
-                "fragmentos": len(fragmentos),
                 "cancelado": pedido["turno"] != turno,
                 "cola_s": round(t - pedido["recibido"], 2),
                 "primer_audio_s": round(primero or 0, 2),
-                "generar_s": round(generar, 2),
+                "generar_s": round(generar_s, 2),
                 "audio_s": round(audio_s, 2),
                 "pausas_s": round(pausas, 2),
                 "vram_pico_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2) if gpu else 0,
@@ -165,6 +191,8 @@ def trabajar():
             estado["error"] = repr(e)
             registrar(evento="error_frase", error=repr(e))
         finally:
+            if pedido["reproducir"]:
+                altavoz.put((pedido["turno"], None, pedido["recibido"]))
             ultimo_uso = time.monotonic()
             cola.task_done()
 
@@ -211,7 +239,6 @@ class Manejador(BaseHTTPRequestHandler):
             return
         if self.path == "/callar":
             turno += 1
-            callado.set()
             return self.responder(200, {"ok": True})
         if self.path != "/hablar":
             return self.responder(404, {"error": "ruta desconocida"})
@@ -219,7 +246,6 @@ class Manejador(BaseHTTPRequestHandler):
             n = min(int(self.headers.get("Content-Length", 0)), 20000)
             datos = json.loads(self.rfile.read(n))
             texto = str(datos["texto"]).strip()[:MAX_CARACTERES]
-            lote = max(1, min(int(datos.get("lote", LOTE)), 12))
             modo = "completo" if datos.get("modo") == "completo" else "resumen"
         except (ValueError, KeyError, TypeError):
             return self.responder(400, {"error": "JSON no válido"})
@@ -228,7 +254,7 @@ class Manejador(BaseHTTPRequestHandler):
         ultimo_uso = time.monotonic()
         try:
             cola.put_nowait({
-                "texto": texto, "modo": modo, "lote": lote,
+                "texto": texto, "modo": modo,
                 "reproducir": datos.get("reproducir", True) is not False,
                 "recibido": time.monotonic(),
                 "turno": turno,
@@ -254,8 +280,6 @@ if __name__ == "__main__":
         servidor = Servidor(("127.0.0.1", PUERTO), Manejador)
     except OSError:
         sys.exit("Ya hay un servidor en marcha.")
-    for viejo in (RAIZ / "logs").glob("sonido_*.wav"):
-        viejo.unlink(missing_ok=True)
     threading.Thread(target=trabajar, daemon=True).start()
     threading.Thread(target=reproducir, daemon=True).start()
     threading.Thread(target=vigilar, daemon=True).start()

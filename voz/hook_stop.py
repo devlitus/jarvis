@@ -63,7 +63,7 @@ def arrancar() -> None:
     (RAIZ / "logs").mkdir(exist_ok=True)
     with open(RAIZ / "logs" / "servidor.log", "w", encoding="utf-8") as log:
         subprocess.Popen(
-            [str(RAIZ / ".venv/Scripts/python.exe"), str(RAIZ / "servidor.py")],
+            [str(RAIZ / "rapido/.venv/Scripts/python.exe"), str(RAIZ / "servidor.py")],
             cwd=RAIZ, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
         )
