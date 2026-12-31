@@ -22,7 +22,7 @@ Un *hook* es un comando que Claude Code ejecuta solo cuando ocurre un evento.
 - El servidor mantiene el modelo cargado, reproduce el audio mientras lo genera y se cierra tras 15 minutos sin uso para liberar la memoria.
 - La síntesis se hace en el propio equipo: el texto no se envía a ningún servicio de voz externo.
 
-Medidas orientativas en una RTX 4070: primer sonido en unos 0,3 s, generación unas 3 veces más rápida que el tiempo real, unos 3 GB de VRAM y unos 19 s de arranque en frío.
+Medidas orientativas en una RTX 4070: primer sonido en unos 0,3 s, generación unas 2,5 veces más rápida que el tiempo real, unos 4,2 GB de VRAM y unos 19 s de arranque en frío.
 
 ## Requisitos
 
