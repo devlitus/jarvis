@@ -1,0 +1,19 @@
+{
+  "name": "jarvis-interfaz",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node servidor.ts",
+    "comprobar": "tsc",
+    "ventana": "tauri dev --no-watch",
+    "compilar": "tauri build --no-bundle"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

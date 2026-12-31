@@ -1,0 +1,9 @@
+[project]
+name = "jarvis-oido"
+version = "0.1.0"
+description = "Transcripción local del dictado"
+requires-python = "==3.12.*"
+dependencies = ["faster-whisper"]
+
+[tool.uv]
+package = false

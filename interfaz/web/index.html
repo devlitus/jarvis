@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+<canvas id="escena" aria-hidden="true"></canvas>
+<main class="app">
+  <aside class="lado"><div class="flota">
+    <section>
+      <h2>Comprobación</h2>
+      <ul class="piezas" id="piezas"></ul>
+    </section>
+    <section>
+      <h2>Voz</h2>
+      <div class="modos" role="radiogroup" aria-label="Qué se lee en voz alta">
+        <label><input type="radio" name="modo" value="auto"><span>Auto</span></label>
+        <label><input type="radio" name="modo" value="resumen"><span>Resumen</span></label>
+        <label><input type="radio" name="modo" value="completo"><span>Completo</span></label>
+      </div>
+      <p class="nota" id="nota"></p>
+      <label class="interruptor"><input type="checkbox" role="switch" id="voz"> Leer en voz alta</label>
+      <p class="nota">También cambia la voz en la aplicación de Claude.</p>
+    </section>
+  </div></aside>
+
+  <section class="centro">
+    <div class="nucleo" id="nucleo"></div>
+    <p class="estado" id="estado" role="status"></p>
+    <p class="frase" id="frase"></p>
+    <section class="cambio" id="cambio" aria-label="Cambio propuesto" hidden>
+      <p class="nota" id="cambio-nota"></p>
+      <pre id="cambio-texto" tabindex="0"></pre>
+    </section>
+    <div class="mandos">
+      <button id="permitir">Permitir</button>
+      <button id="negar">No permitir</button>
+      <button id="hablar">Hablar</button>
+      <button id="callar" disabled>Callar</button>
+    </div>
+    <p class="teclas">Mantenga el espaciador para hablar y suéltelo para enviar. Esc para callar.</p>
+  </section>
+
+  <section class="charla" aria-label="Conversación">
+    <div class="mensajes" id="mensajes"></div>
+    <form class="escribir" id="escribir">
+      <input id="texto" aria-label="Mensaje" placeholder="O escriba aquí" autocomplete="off">
+      <button>Enviar</button>
+    </form>
+  </section>
+</main>
+<script type="module" src="/principal.ts"></script>
+</body>
+</html>
