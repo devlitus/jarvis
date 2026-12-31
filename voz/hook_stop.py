@@ -54,7 +54,8 @@ def resumen(mensaje: str) -> str:
 
 
 def enviar(texto: str, modo: str) -> None:
-    datos = json.dumps({"texto": texto, "modo": modo}).encode()
+    # El servidor lee hasta 6000 caracteres y rechaza las peticiones demasiado grandes.
+    datos = json.dumps({"texto": texto[:6000], "modo": modo}).encode()
     abrir(urllib.request.Request(
         f"{URL}/hablar", datos, {"Content-Type": "application/json"}), timeout=3).close()
 
