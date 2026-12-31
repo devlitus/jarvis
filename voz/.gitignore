@@ -1,0 +1,10 @@
+.venv/
+modelo/
+logs/
+SILENCIO
+__pycache__/
+MODO
+muestras/
+respaldo/
+# Muestra de voz: no se publica
+ref/

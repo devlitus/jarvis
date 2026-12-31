@@ -1,0 +1,24 @@
+[project]
+name = "jarvis-voz"
+version = "0.1.0"
+description = "Servidor TTS local para que Claude Code hable"
+requires-python = "==3.12.*"
+dependencies = [
+  "qwen-tts==0.1.1",
+  "torch==2.9.1",
+  "torchaudio==2.9.1",
+  "soundfile",
+  "huggingface-hub",
+]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
