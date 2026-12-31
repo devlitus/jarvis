@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis: maqueta de la interfaz</title>
+<!-- Maqueta con datos de ejemplo. No se conecta a Claude, al micrófono ni al servidor de voz. -->
+<style>
+:root {
+  --fondo: #02070d;
+  --texto: #e6f5ff;
+  --suave: #8fb3c9;
+  --linea: rgba(134, 214, 255, .28);
+  --velo: rgba(90, 180, 240, .13);
+  --luz: #8fdcff;
+  --aviso: #ffbd5c;
+  --titular: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+  --lectura: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+body {
+  margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
+  background: var(--fondo); color: var(--texto); font: 15px/1.5 var(--lectura);
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--luz); outline-offset: 2px; }
+h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
+#escena { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+
+/* Barra de la maqueta: no forma parte de la interfaz final */
+.pruebas { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 8px 20px; background: rgba(0, 0, 0, .55); color: var(--suave); font-size: 13px; }
+.pruebas button { background: none; border: 0; padding: 4px 8px; border-radius: 6px; color: var(--suave); }
+.pruebas button:hover { color: var(--texto); }
+.pruebas button[aria-pressed="true"] { color: #04121c; background: var(--luz); }
+.grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.fin { margin-left: auto; }
+
+.app {
+  display: grid; min-height: 0; padding: 0 28px; column-gap: 12px;
+  grid-template: "lado centro charla" minmax(0, 1fr) / 250px minmax(0, 1fr) 320px;
+}
+.lado { grid-area: lado; perspective: 800px; padding: 28px 0; min-height: 0; overflow: hidden auto; }
+.flota { transform: rotateY(13deg); transform-origin: left; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; min-height: 100%; }
+.centro { grid-area: centro; min-width: 0; min-height: 0; padding-bottom: 22px; display: flex; flex-direction: column; align-items: center; }
+.charla { grid-area: charla; min-height: 0; padding: 28px 0 22px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Sesiones */
+.sesiones { margin-top: 8px; }
+.sesiones button { display: block; width: 100%; padding: 9px 0; border: 0; background: none; text-align: left; font: 300 18px/1.3 var(--titular); opacity: .62; transition: opacity .3s, transform .3s; transform-origin: left; }
+.sesiones button:hover, .sesiones button:focus-visible { opacity: 1; }
+.sesiones button[aria-current="true"] { opacity: 1; transform: scale(1.18); text-shadow: 0 0 18px rgba(120, 210, 255, .8); }
+.sesiones span { display: block; font: 13px/1.5 var(--lectura); color: var(--suave); text-shadow: none; }
+.sesiones .pide { color: var(--aviso); }
+.sesiones li:has(.pide) button { opacity: 1; }
+
+/* Voz */
+.modos { display: flex; gap: 18px; margin: 8px 0 4px; }
+.modos label { position: relative; }
+.modos input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.modos span { display: block; padding: 4px 0; color: var(--suave); border-bottom: 1px solid transparent; }
+.modos input:checked + span { color: var(--texto); border-color: var(--luz); text-shadow: 0 0 14px rgba(120, 210, 255, .9); }
+.modos input:focus-visible + span { outline: 2px solid var(--luz); outline-offset: 3px; }
+.nota { font-size: 13px; color: var(--suave); min-height: 40px; }
+.interruptor { display: flex; gap: 12px; align-items: center; margin-top: 10px; cursor: pointer; }
+.interruptor input { appearance: none; width: 38px; height: 20px; margin: 0; border: 1px solid var(--linea); border-radius: 10px; position: relative; cursor: pointer; }
+.interruptor input::after { content: ""; position: absolute; width: 12px; height: 12px; top: 3px; left: 3px; border-radius: 50%; background: var(--suave); transition: transform .2s; }
+.interruptor input:checked::after { transform: translateX(18px); background: var(--luz); box-shadow: 0 0 12px var(--luz); }
+
+/* Centro */
+.nucleo { flex: 1; min-height: 160px; width: 100%; }
+.estado { font: 300 17px/1.3 var(--titular); color: var(--luz); min-height: 23px; }
+.permiso .estado { color: var(--aviso); }
+.frase { font: 300 27px/1.3 var(--titular); text-align: center; text-wrap: balance; max-width: 25em; min-height: 2.6em; margin: 6px 0 14px; text-shadow: 0 0 24px rgba(2, 8, 14, .9); }
+.frase i { font-style: normal; opacity: .22; transition: opacity .16s, text-shadow .5s; }
+.frase i.dicha { opacity: 1; }
+.frase i.ahora { text-shadow: 0 0 22px var(--luz); }
+.frase.oida { color: var(--suave); }
+.mandos { display: flex; gap: 12px; min-height: 46px; }
+.mandos button { min-width: 112px; padding: 10px 22px; border-radius: 23px; border: 1px solid var(--linea); background: rgba(4, 16, 26, .6); touch-action: none; user-select: none; transition: background .2s, box-shadow .2s; }
+.mandos button:hover:not(:disabled) { background: var(--velo); }
+.mandos button:disabled { opacity: .45; cursor: default; }
+#hablar { border-color: var(--luz); box-shadow: 0 0 22px rgba(100, 200, 255, .3), inset 0 0 16px rgba(100, 200, 255, .22); }
+.escuchando #hablar { background: var(--luz); color: #04121c; }
+.decision, .permiso .mandos:not(.decision) { display: none; }
+.permiso .decision { display: flex; }
+.decision button:first-child { background: var(--aviso); border-color: var(--aviso); color: #2a1a02; font-weight: 600; }
+.decision button:first-child:hover { background: #ffd28c !important; }
+.teclas { margin-top: 10px; font-size: 13px; color: var(--suave); }
+
+/* Conversación: lo antiguo se aleja en profundidad */
+.mensajes { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; perspective: 700px; perspective-origin: 100% 100%; display: flex; flex-direction: column; gap: 16px; padding: 0 4px; -webkit-mask: linear-gradient(transparent, #000 60px); mask: linear-gradient(transparent, #000 60px); }
+.mensajes::before { content: ""; margin-top: auto; padding-top: 40px; }
+.mensajes p { transform: translateZ(calc(var(--n, 0) * -46px)) rotateY(-13deg); transform-origin: right; opacity: calc(1 - min(var(--n, 0), 5) * .1); transition: transform .5s, opacity .5s; }
+.mensajes:hover p { opacity: 1; }
+.mensajes .yo { color: var(--suave); text-align: right; }
+.mensajes .viva { display: none; }
+.escribir { transform: perspective(700px) rotateY(-13deg); transform-origin: right; display: flex; border-bottom: 1px solid var(--linea); }
+.escribir:focus-within { border-color: var(--luz); }
+.escribir input { flex: 1; min-width: 0; padding: 8px 2px; border: 0; outline: 0; background: none; }
+.escribir input::placeholder { color: var(--suave); }
+.escribir button { border: 0; background: none; color: var(--luz); padding: 0 4px; }
+
+/* Ventana pequeña */
+.compacta .lado, .compacta .charla, .compacta .teclas { display: none; }
+.compacta .app { display: block; position: relative; padding: 0; }
+.compacta .centro, .compacta #escena { position: fixed; inset: auto 24px 24px auto; width: 300px; height: 400px; border-radius: 20px; }
+.compacta #escena { box-shadow: 0 0 0 1px var(--linea), 0 0 50px rgba(60, 160, 230, .18); }
+.compacta .centro { padding: 6px 16px 16px; }
+.compacta .frase { font-size: 17px; height: 3.9em; overflow: hidden; margin: 4px 0 8px; }
+.compacta .mandos { min-height: 38px; }
+.compacta .mandos button { min-width: 100px; padding: 7px 14px; font-size: 14px; }
+
+@media (max-width: 1080px) {
+  .app { grid-template: "centro centro" minmax(0, 1fr) "lado charla" 33dvh / minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 32px; }
+  .lado, .charla { padding: 10px 0 16px; }
+  .flota, .mensajes p, .escribir { transform: none; }
+  .sesiones button { padding: 5px 0; font-size: 16px; }
+  .sesiones button[aria-current="true"] { transform: none; }
+  .teclas { display: none; }
+  .frase { font-size: 22px; }
+}
+@media (max-width: 600px) {
+  body:not(.compacta) { height: auto; overflow: auto; }
+  .app { grid-template: "centro" 72dvh "charla" 340px "lado" auto / minmax(0, 1fr); padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="escena" aria-hidden="true"></canvas>
+<div class="pruebas">
+  <div class="grupo" id="estados" role="group" aria-label="Ver un estado"><span>Estado:</span></div>
+  <div class="grupo fin">
+    <button id="demo">Repetir la demostración</button>
+    <button id="compacta" aria-pressed="false">Ventana pequeña</button>
+  </div>
+</div>
+
+<main class="app">
+  <aside class="lado"><div class="flota">
+    <section>
+      <h2>Sesiones</h2>
+      <ul class="sesiones" id="sesiones"></ul>
+    </section>
+    <section>
+      <h2>Voz</h2>
+      <div class="modos" role="radiogroup" aria-label="Qué se lee en voz alta">
+        <label><input type="radio" name="modo" value="auto" checked><span>Auto</span></label>
+        <label><input type="radio" name="modo" value="resumen"><span>Resumen</span></label>
+        <label><input type="radio" name="modo" value="completo"><span>Completo</span></label>
+      </div>
+      <p class="nota" id="nota"></p>
+      <label class="interruptor"><input type="checkbox" role="switch" id="voz" checked> Leer en voz alta</label>
+    </section>
+  </div></aside>
+
+  <section class="centro">
+    <div class="nucleo" id="nucleo"></div>
+    <p class="estado" id="estado" role="status"></p>
+    <p class="frase" id="frase"></p>
+    <div class="mandos">
+      <button id="hablar">Hablar</button>
+      <button id="callar" disabled>Callar</button>
+    </div>
+    <div class="mandos decision">
+      <button id="permitir">Permitir</button>
+      <button id="negar">No permitir</button>
+    </div>
+    <p class="teclas">Mantenga el espaciador para hablar. Esc para callar.</p>
+  </section>
+
+  <section class="charla" aria-label="Conversación">
+    <div class="mensajes" id="mensajes"></div>
+    <form class="escribir" id="escribir">
+      <input id="texto" aria-label="Mensaje" placeholder="O escriba aquí" autocomplete="off">
+      <button>Enviar</button>
+    </form>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const quieto = matchMedia("(prefers-reduced-motion: reduce)");
+let estado = "reposo", impulso = 0, bucle = false;
+
+/* ================= Escena WebGL ================= */
+const COMUN = `#version 300 es
+precision highp float;
+uniform float t, niv, aviso; uniform vec4 w; // w: escuchando, pensando, hablando, permiso
+uniform vec2 centro, escala, res; uniform mat3 vista;
+vec3 tinte(float b) {
+  vec3 azul = mix(vec3(.04,.26,.75), vec3(.22,.74,1.), smoothstep(0.,.55,b));
+  azul = mix(azul, vec3(.9,.98,1.), smoothstep(.55,1.2,b));
+  vec3 ambar = mix(vec3(.65,.22,.02), vec3(1.,.66,.2), smoothstep(0.,.6,b));
+  return mix(azul, ambar, aviso);
+}
+mat2 giro(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+vec4 proyectar(vec3 p) { return vec4(centro + p.xy * escala * 3.2 / max(.4, 3.2 - p.z), 0., 1.); }
+`;
+const PANTALLA = `#version 300 es
+out vec2 uv; void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
+
+// Enjambre: miles de puntos que adoptan una figura distinta en cada estado
+const ENJAMBRE_V = COMUN + `
+uniform float px; out vec4 col;
+vec3 azar(uint n) {
+  uvec3 v = uvec3(n, n * 7u + 3u, n * 13u + 11u) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return vec3(v) / 4294967295.;
+}
+void main() {
+  vec3 r = azar(uint(gl_VertexID)), q = azar(uint(gl_VertexID) + 900001u);
+  float y = 1. - 2. * r.x, f = 6.28318 * r.y;
+  vec3 dir = vec3(cos(f) * sqrt(1. - y * y), y, sin(f) * sqrt(1. - y * y));
+  float n = dot(sin(dir.yzx * 3. + t * vec3(.5,.4,.6)), sin(dir.zxy * 4.3 - t * .4)) * .5;
+
+  // Reposo: esfera que respira, con corrientes en la superficie y un halo inclinado
+  float corriente = sin(dir.y * 9. + 2.2 * n + t * .5);
+  bool halo = q.x > .86;
+  vec3 a = dir * (.56 + .055 * n + .018 * corriente + .02 * sin(t * 1.4)) * (q.x > .72 ? pow(q.y, .4) : 1.);
+  a.xz *= giro(t * .22);
+  float ba = .20 + .62 * pow(.5 + .5 * corriente, 3.);
+  if (halo) {
+    float ah = 6.28318 * r.x + t * (.25 + .15 * q.z), rh = .86 + .16 * q.y * q.y;
+    a = vec3(cos(ah) * rh, (q.z - .5) * .02, sin(ah) * rh);
+    a.xy *= giro(.32); a.yz *= giro(-.28);
+    ba = .25 + .9 * pow(.5 + .5 * sin(ah * 2. - t), 6.);
+  }
+
+  // Escuchando: pozo que absorbe ondas hacia el centro
+  float fl = fract(q.x - t * .14), rad = .10 + 1.35 * fl, an = 6.28318 * r.x + t * .25 + .9 / (rad + .25);
+  float ola = sin(rad * 17. + t * 8.);
+  vec3 b = vec3(cos(an) * rad, .24 + ola * (.012 + .13 * niv) - .20 / (rad + .16), sin(an) * rad);
+  b.yz *= giro(-.62);
+  float bb = (.3 + .45 * ola * (.3 + niv) + .18 * smoothstep(.5, .1, rad)) * smoothstep(1., .75, fl);
+
+  // Pensando: retícula de datos con impulsos
+  vec3 g = (floor(q * 4.999) / 4. - .5) * 1.1; int eje = int(r.x * 2.999);
+  float al = r.y - .5, fase = dot(g, vec3(17., 31., 47.));
+  g[eje] = al * 1.1;
+  float pulso = pow(.5 + .5 * sin(al * 9. - t * 5. + fase), 14.);
+  vec3 c = g * (1. + .06 * sin(t * 1.7 + fase)); c.xz *= giro(t * .55); c.yz *= giro(.5 + .3 * sin(t * .4));
+  float bc = .16 + 1.3 * pulso;
+
+  // Hablando: superficie que se deforma con la voz y emite partículas
+  float lob = abs(sin(dir.x * 4. + t * 1.7) * sin(dir.y * 5. - t * 1.3) * sin(dir.z * 4. + t * 1.5));
+  float sale = fract(q.y + t * .45); bool chispa = q.x > .78;
+  vec3 d = dir * (chispa ? .5 + sale * 1.1 : .46 + .05 * n + .16 * lob + niv * (.10 + 1.05 * lob));
+  d.xz *= giro(t * .3);
+  float bd = chispa ? (1. - sale) * (.3 + niv * .7) : .35 + niv * .5 + lob * (.35 + niv * 1.2);
+
+  // Permiso: tres anillos partidos que se cierran y laten a la espera de una decisión
+  float k = floor(q.x * 3.), tramos = 3. + k * 2.;
+  float ae = (floor(r.x * tramos) + .09 + .82 * fract(r.x * tramos)) / tramos * 6.28318;
+  ae += (mod(k, 2.) * 2. - 1.) * (.4 * sin(t * .5) + .6);
+  float latido = pow(.5 + .5 * sin(t * 2.6 - k * .9), 3.);
+  float re = .34 + .23 * k + (q.y - .5) * .045 + .02 * latido;
+  vec3 e = vec3(cos(ae) * re, sin(ae) * re, (q.z - .5) * .05 - .10 * k);
+  float be = .30 + .45 * latido;
+
+  vec4 m = smoothstep(vec4(q.z * .5), vec4(q.z * .5 + .5), w);
+  float s = m.x + m.y + m.z + m.w, m0 = max(0., 1. - s); m /= max(1., s);
+  vec3 p = a * m0 + b * m.x + c * m.y + d * m.z + e * m.w;
+  float br = ba * m0 + bb * m.x + bc * m.y + bd * m.z + be * m.w;
+  float suelto = 1. - max(m0, max(max(m.x, m.y), max(m.z, m.w)));
+  p += suelto * .6 * sin(p.yzx * 5. + t * 2. + r * 6.);
+  p = vista * p;
+  gl_Position = proyectar(p);
+  float foco = abs(p.z - .2), tam = px * (.85 + 3.2 * foco * foco) * 3.2 / (3.2 - p.z);
+  gl_PointSize = max(1.3, tam);
+  float luz = clamp(br, 0., 2.) * (.55 + .5 * smoothstep(-.8, .8, p.z)) / (1. + 5. * foco * foco * foco);
+  col = vec4(tinte(br) * luz, 1.);
+}`;
+const PUNTO_F = `#version 300 es
+precision highp float; in vec4 col; out vec4 o;
+void main() { float d = length(gl_PointCoord - .5) * 2.; o = col * smoothstep(1., .1, d); }`;
+
+// Polvo en suspensión
+const POLVO_V = COMUN + `
+uniform float px; out vec4 col;
+float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+void main() {
+  float i = float(gl_VertexID) + 1.;
+  vec3 p = vec3(h(i), h(i + 500.3), h(i + 900.7)) * 2. - 1.;
+  p.y = fract(p.y * .5 + .5 + t * .008 * (1. + h(i + 33.))) * 2. - 1.;
+  vec3 v = vista * vec3(0., 0., 1.);
+  gl_Position = vec4(p.xy * 1.05 - v.xy * (p.z + 1.2) * .12, 0., 1.);
+  float tam = px * (1. + 5. * pow(h(i + 77.), 6.));
+  gl_PointSize = tam; col = vec4(tinte(.4) * .30 * (.6 + .4 * sin(t + i)) / (1. + tam * .12), 1.);
+}`;
+
+const REDUCIR_F = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 paso;
+void main() { o = .25 * (texture(tex, uv + paso) + texture(tex, uv - paso) + texture(tex, uv + paso * vec2(1,-1)) + texture(tex, uv - paso * vec2(1,-1))); }`;
+const AMPLIAR_F = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 paso;
+void main() { vec4 s = texture(tex, uv) * 4.; vec2 p = paso;
+  s += 2. * (texture(tex, uv + vec2(p.x,0)) + texture(tex, uv - vec2(p.x,0)) + texture(tex, uv + vec2(0,p.y)) + texture(tex, uv - vec2(0,p.y)));
+  s += texture(tex, uv + p) + texture(tex, uv - p) + texture(tex, uv + p * vec2(1,-1)) + texture(tex, uv - p * vec2(1,-1));
+  o = s / 16. * .85; }`;
+const FINAL_F = COMUN + `
+in vec2 uv; out vec4 o; uniform sampler2D tex, brillo; uniform float destello;
+void main() {
+  vec2 p = (uv * 2. - 1. - centro) / escala; float r = length(p);
+  vec2 ca = (uv - .5) * .0022;
+  vec3 c = vec3(texture(tex, uv + ca).r, texture(tex, uv).g, texture(tex, uv - ca).b);
+  c += texture(brillo, uv).rgb * .55;
+  c += tinte(.55) * destello * (.010 / (r * r + .010) * 1.3 + .16 * exp(-r * 2.6));
+  c += vec3(.8) * destello * exp(-r * r * 260.);
+  c += tinte(.15) * .05 * exp(-r * .9);
+  c = 1. - exp(-c * 1.75);
+  c += vec3(.006,.020,.036) * (1.2 - .5 * length(uv - .5));
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233))) * 43758.5453) - .5) / 200.;
+  o = vec4(c, 1.);
+}`;
+
+const lienzo = $("escena");
+const gl = lienzo.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+if (!gl || !gl.getExtension("EXT_color_buffer_float")) throw alert("Esta maqueta necesita WebGL 2 con aceleración gráfica."), new Error("Sin WebGL 2");
+
+function programa(vs, fs) {
+  const p = gl.createProgram();
+  for (const [tipo, fuente] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(tipo);
+    gl.shaderSource(s, fuente); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+    const n = gl.getActiveUniform(p, i).name;
+    u[n.replace("[0]", "")] = gl.getUniformLocation(p, n);
+  }
+  return { p, u };
+}
+const pEnjambre = programa(ENJAMBRE_V, PUNTO_F),  pPolvo = programa(POLVO_V, PUNTO_F), pReducir = programa(PANTALLA, REDUCIR_F), pAmpliar = programa(PANTALLA, AMPLIAR_F), pFinal = programa(PANTALLA, FINAL_F);
+
+gl.bindVertexArray(gl.createVertexArray()); // los puntos se calculan en el shader, sin búferes
+
+/* Texturas intermedias para el resplandor */
+let niveles = [];
+function redimensionar(w, h) {
+  for (const n of niveles) { gl.deleteTexture(n.tex); gl.deleteFramebuffer(n.fb); }
+  niveles = [];
+  for (let i = 0; i < 7; i++) {
+    const n = { w: Math.max(1, w >> i), h: Math.max(1, h >> i), tex: gl.createTexture(), fb: gl.createFramebuffer() };
+    gl.bindTexture(gl.TEXTURE_2D, n.tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, n.w, n.h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, n.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, n.tex, 0);
+    niveles.push(n);
+  }
+}
+
+/* Animación */
+const ORDEN = ["escuchando", "pensando", "hablando", "permiso"];
+const pesos = [0, 0, 0, 0];
+const raton = [0, 0], mira = [0, 0];
+let tiempo = 0, antes = 0, nivel = 0;
+const mezcla = (a, b, k) => a + (b - a) * k;
+addEventListener("pointermove", e => { raton[0] = e.clientX / innerWidth * 2 - 1; raton[1] = e.clientY / innerHeight * 2 - 1; });
+
+function comunes({ p, u }, d) {
+  gl.useProgram(p);
+  gl.uniform1f(u.t, tiempo); gl.uniform1f(u.niv, nivel); gl.uniform1f(u.aviso, pesos[3]);
+  gl.uniform4fv(u.w, pesos); gl.uniform2fv(u.centro, d.centro); gl.uniform2fv(u.escala, d.escala);
+  gl.uniformMatrix3fv(u.vista, false, d.vista); gl.uniform1f(u.px, d.px);
+}
+function pasada(prog, origen, destino) {
+  gl.useProgram(prog.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, destino.fb); gl.viewport(0, 0, destino.w, destino.h);
+  gl.bindTexture(gl.TEXTURE_2D, origen.tex);
+  gl.uniform2f(prog.u.paso, .5 / destino.w, .5 / destino.h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function dibujar(ahora) {
+  requestAnimationFrame(dibujar);
+  const real = Math.min(.05, (ahora - antes) / 1000 || 0), dt = real * (quieto.matches ? .15 : 1);
+  antes = ahora; tiempo += dt;
+  ORDEN.forEach((e, i) => { pesos[i] = mezcla(pesos[i], e === estado ? 1 : 0, 1 - Math.exp(-real * 3.6)); });
+  if (bucle && Math.sin(tiempo * 1.3) > -.75 && Math.random() < real * 6) impulso = .6 + Math.random() * .4;
+  impulso *= Math.exp(-real * 5);
+  nivel = mezcla(nivel, impulso, 1 - Math.exp(-real * 16));
+  for (const i of [0, 1]) mira[i] = mezcla(mira[i], raton[i], 1 - Math.exp(-real * 3));
+
+  const caja = lienzo.getBoundingClientRect(), zona = $("nucleo").getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 1.5), W = Math.round(caja.width * dpr), H = Math.round(caja.height * dpr);
+  if (!W || !H) return;
+  if (lienzo.width !== W || lienzo.height !== H || !niveles.length) { lienzo.width = W; lienzo.height = H; redimensionar(W, H); }
+  const radio = Math.min(zona.width, zona.height) / 2 * (document.body.classList.contains("compacta") ? .78 : .92);
+  const ay = mira[0] * .35 + .12 * Math.sin(tiempo * .3), ax = mira[1] * .25;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+  const d = {
+    centro: [((zona.left + zona.right) / 2 - caja.left) / caja.width * 2 - 1, 1 - ((zona.top + zona.bottom) / 2 - caja.top) / caja.height * 2],
+    escala: [radio / caja.width * 2, radio / caja.height * 2],
+    vista: [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy],
+    px: Math.max(1.1, radio * dpr / 190),
+  };
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, niveles[0].fb); gl.viewport(0, 0, W, H);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  comunes(pPolvo, d); gl.drawArrays(gl.POINTS, 0, 260);
+  comunes(pEnjambre, d); gl.drawArrays(gl.POINTS, 0, 60000);
+  gl.disable(gl.BLEND);
+  for (let i = 1; i < niveles.length; i++) pasada(pReducir, niveles[i - 1], niveles[i]);
+  gl.enable(gl.BLEND);
+  for (let i = niveles.length - 1; i > 1; i--) pasada(pAmpliar, niveles[i], niveles[i - 1]);
+  gl.disable(gl.BLEND);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+  comunes(pFinal, d);
+  gl.uniform1i(pFinal.u.tex, 0); gl.uniform1i(pFinal.u.brillo, 1);
+  gl.uniform1f(pFinal.u.destello, .22 * (1 - .75 * pesos[0] + pesos[2] * (.2 + nivel * 2.2)) * (.9 + .1 * Math.sin(tiempo * 1.7)));
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, niveles[1].tex);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, niveles[0].tex);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* ================= Datos de ejemplo ================= */
+const NOMBRES = { reposo: "A la espera", escuchando: "Le escucho", pensando: "Pensando", hablando: "Hablando", permiso: "Necesito su permiso" };
+const NOTAS = {
+  auto: "Lee enteras las respuestas cortas y resume las largas.",
+  resumen: "Lee solo una o dos frases de cada respuesta.",
+  completo: "Lee toda la respuesta, salvo código y tablas.",
+};
+const sesiones = [
+  { nombre: "Interfaz de Jarvis", info: "Activa ahora", mensajes: [] },
+  { nombre: "Ajustes de voz", info: "Hace 20 minutos", mensajes: [
+    ["yo", "Baja un poco el volumen de la voz."],
+    ["jarvis", "Hecho, señor. Un veinte por ciento menos, y los vecinos se lo agradecerán."]] },
+  { nombre: "Página de recetas", info: "Espera su permiso", pide: "Instalar una dependencia: pnpm add fuse.js", mensajes: [
+    ["yo", "Añade un buscador a la página principal."],
+    ["jarvis", "El buscador está listo, señor. Para probarlo necesito instalar una dependencia."]] },
+];
+const GUION = [
+  { yo: "Jarvis, pasa las pruebas y dime si algo falla.", hace: ["Leyendo el proyecto", "Ejecutando las pruebas"],
+    dice: "Han pasado 42 de las 43 pruebas, señor. Falla la del cambio de sesión. ¿Desea que la corrija?" },
+  { yo: "Sí, corrígela.", hace: ["Buscando la causa"], permiso: "Modificar un archivo: voz/servidor.py",
+    dice: "Corregido, señor. Las 43 pruebas pasan. La causa era un turno que no se reiniciaba.",
+    no: "Entendido, señor. No he modificado nada." },
+  { yo: "Perfecto, guarda los cambios.", hace: ["Guardando los cambios"],
+    dice: "Cambios guardados, señor. Queda pendiente subirlos, cuando usted lo disponga." },
+];
+
+/* ================= Conversación simulada ================= */
+let activa = 0, paso = 0, turno = 0, soltar = null, decidir = null, cifrado = 0;
+const CANCELADO = Symbol("cancelado");
+const esperar = async (ms, t) => { await new Promise(r => setTimeout(r, ms)); if (t !== turno) throw CANCELADO; };
+const ejecutar = f => f().catch(e => { if (e !== CANCELADO) throw e; });
+
+// El nombre del estado se descifra letra a letra.
+function rotulo(texto) {
+  clearInterval(cifrado);
+  if (quieto.matches) { $("estado").textContent = texto; return; }
+  let n = 0;
+  cifrado = setInterval(() => {
+    n += .8;
+    $("estado").textContent = [...texto].map((c, i) => i < n || c === " " ? c : "·:/<>+=|"[Math.random() * 8 | 0]).join("");
+    if (n >= texto.length) clearInterval(cifrado);
+  }, 28);
+}
+function poner(nuevo, texto = "") {
+  if (nuevo !== estado || !$("estado").textContent) rotulo(NOMBRES[nuevo]);
+  document.body.classList.remove(estado);
+  document.body.classList.add(nuevo);
+  estado = nuevo; bucle = false;
+  $("frase").textContent = texto; $("frase").classList.remove("oida");
+  $("callar").disabled = nuevo !== "hablando";
+  $("hablar").textContent = nuevo === "escuchando" ? "Escuchando" : "Hablar";
+  for (const b of $("estados").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.estado === nuevo);
+}
+function ordenar() {
+  const p = [...$("mensajes").children].filter(x => !x.classList.contains("viva"));
+  p.forEach((x, i) => x.style.setProperty("--n", p.length - 1 - i));
+  $("mensajes").scrollTop = $("mensajes").scrollHeight;
+}
+function anotar(clase, texto) {
+  const p = document.createElement("p");
+  p.className = clase; p.textContent = texto;
+  $("mensajes").append(p); ordenar();
+  return p;
+}
+const revelar = p => { p.classList.remove("viva"); ordenar(); };
+// Al interrumpir una respuesta, su texto completo queda en la conversación.
+function cancelar() {
+  turno++; soltar = decidir = null;
+  document.querySelectorAll("#mensajes .viva").forEach(revelar);
+  return turno;
+}
+function pedir(texto, t) {
+  poner("permiso", texto);
+  return new Promise(r => { decidir = vale => { decidir = null; r(vale); }; }).then(vale => {
+    if (t !== turno) throw CANCELADO;
+    anotar("yo", vale ? "Permitido" : "No permitido");
+    return vale;
+  });
+}
+async function decir(texto, t) {
+  if (!$("voz").checked) { anotar("jarvis", texto); return poner("reposo", texto); }
+  const nota = anotar("jarvis viva", texto);
+  poner("hablando");
+  for (const frase of texto.split(/(?<=[.?!])\s+/)) {
+    const palabras = frase.split(" ").map(x => Object.assign(document.createElement("i"), { textContent: x }));
+    $("frase").replaceChildren(...palabras.flatMap(i => [i, " "]));
+    for (const i of palabras) {
+      i.classList.add("dicha", "ahora");
+      impulso = .7 + Math.random() * .3;
+      await esperar(140 + i.textContent.length * 34, t);
+      i.classList.remove("ahora");
+      if (/,$/.test(i.textContent)) await esperar(160, t);
+    }
+    await esperar(520, t);
+  }
+  revelar(nota); poner("reposo");
+}
+async function responder(e, t) {
+  for (const h of e.hace) { poner("pensando", h); await esperar(2300, t); }
+  let texto = e.dice;
+  if (e.permiso) {
+    if (await pedir(e.permiso, t)) { poner("pensando", "Aplicando el cambio"); await esperar(1800, t); } else texto = e.no;
+  }
+  await decir(texto, t);
+}
+function escuchar(mantener) {
+  if (activa !== 0) elegir(0);
+  const t = cancelar(), e = GUION[paso++ % GUION.length];
+  ejecutar(async () => {
+    let suelto = !mantener;
+    soltar = () => { suelto = true; };
+    poner("escuchando"); $("frase").classList.add("oida");
+    await esperar(600, t);
+    let dicho = "";
+    for (const palabra of e.yo.split(" ")) {
+      dicho += (dicho && " ") + palabra;
+      $("frase").textContent = dicho;
+      impulso = .7 + Math.random() * .3;
+      await esperar(suelto && mantener ? 60 : 290, t);
+    }
+    while (!suelto) await esperar(60, t);
+    soltar = null;
+    await esperar(400, t);
+    anotar("yo", e.yo);
+    await responder(e, t);
+  });
+}
+function callar() { if (estado === "hablando") { cancelar(); poner("reposo"); } }
+
+/* ================= Controles ================= */
+function elegir(n) {
+  const t = cancelar(), s = sesiones[n];
+  activa = n; paso = 0;
+  $("mensajes").replaceChildren();
+  for (const [quien, texto] of s.mensajes) anotar(quien, texto);
+  pintarSesiones();
+  if (!s.pide) return poner("reposo");
+  ejecutar(async () => {
+    const vale = await pedir(s.pide, t);
+    s.pide = ""; s.info = "Activa ahora"; pintarSesiones();
+    await decir(vale ? "Instalada, señor. El buscador funciona." : "Como prefiera, señor. No instalo nada.", t);
+  });
+}
+function pintarSesiones() {
+  $("sesiones").replaceChildren(...sesiones.map((s, n) => {
+    const li = document.createElement("li"), b = document.createElement("button"), info = document.createElement("span");
+    b.textContent = s.nombre; info.textContent = s.info;
+    if (s.pide) info.className = "pide";
+    if (n === activa) b.setAttribute("aria-current", "true");
+    b.append(info); b.onclick = () => elegir(n);
+    li.append(b);
+    return li;
+  }));
+}
+function boton(grupo, texto, dato, clave, alPulsar) {
+  const b = document.createElement("button");
+  b.textContent = texto; b.dataset[dato] = clave; b.onclick = alPulsar;
+  $(grupo).append(b);
+  return b;
+}
+for (const [k, v] of Object.entries({ reposo: "Reposo", escuchando: "Escuchando", pensando: "Pensando", hablando: "Hablando", permiso: "Permiso" }))
+  boton("estados", v, "estado", k, () => { cancelar(); poner(k); bucle = k === "escuchando" || k === "hablando"; });
+
+$("demo").onclick = () => { elegir(0); escuchar(false); };
+$("compacta").onclick = e => e.target.setAttribute("aria-pressed", document.body.classList.toggle("compacta"));
+$("permitir").onclick = () => decidir ? decidir(true) : poner("reposo");
+$("negar").onclick = () => decidir ? decidir(false) : poner("reposo");
+$("callar").onclick = callar;
+$("voz").onchange = () => { if (!$("voz").checked) callar(); };
+const notaModo = () => { $("nota").textContent = NOTAS[document.querySelector("[name=modo]:checked").value]; };
+document.querySelectorAll("[name=modo]").forEach(r => { r.onchange = notaModo; });
+
+const terminar = () => { if (soltar) soltar(); };
+$("hablar").onpointerdown = e => { if (e.button === 0) { e.target.setPointerCapture(e.pointerId); escuchar(true); } };
+$("hablar").onpointerup = $("hablar").onpointercancel = terminar;
+$("hablar").onkeydown = e => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); escuchar(false); } };
+addEventListener("keydown", e => {
+  if (e.key === "Escape") return callar();
+  if (e.code !== "Space" || (e.target.closest("input, button, a") && e.target !== $("hablar"))) return;
+  e.preventDefault();
+  if (!e.repeat) escuchar(true);
+});
+addEventListener("keyup", e => { if (e.code === "Space") { if (e.target === $("hablar")) e.preventDefault(); terminar(); } });
+addEventListener("blur", terminar);
+// Tras un clic, el botón suelta el foco para que el espaciador vuelva a servir para hablar.
+addEventListener("click", e => { if (e.detail) e.target.closest("button")?.blur(); });
+
+$("escribir").onsubmit = e => {
+  e.preventDefault();
+  const texto = $("texto").value.trim();
+  if (!texto) return;
+  $("texto").value = "";
+  const t = cancelar();
+  anotar("yo", texto);
+  ejecutar(() => responder({ hace: ["Leyendo su mensaje"], dice: "Esto es una maqueta, señor. Cuando esté conectado a Claude, aquí verá la respuesta." }, t));
+};
+
+notaModo(); elegir(0);
+requestAnimationFrame(dibujar);
+const inicio = turno;
+setTimeout(() => { if (turno === inicio) escuchar(false); }, 2500);
+</script>
+</body>
+</html>
