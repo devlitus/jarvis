@@ -1,0 +1,21 @@
+[package]
+name = "jarvis"
+version = "0.1.0"
+description = "Ventana de escritorio de Jarvis"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
