@@ -5,11 +5,19 @@ el final de cada trozo y se funde con la versión que da la decodificación sigu
 """
 import numpy as np
 import torch
+from faster_qwen3_tts import FasterQwen3TTS
 from faster_qwen3_tts.streaming import fast_generate_streaming
 
 MUESTRAS = 1920  # por código: 24 000 Hz / 12,5 códigos por segundo
-CONTEXTO = 25    # códigos anteriores que se vuelven a decodificar
+CONTEXTO = 100   # códigos previos que se vuelven a decodificar; con 25 se degrada el sonido
 FUNDIDO = 480    # 20 ms
+
+
+def cargar(ruta, dispositivo="cuda:0"):
+    modelo = FasterQwen3TTS.from_pretrained(str(ruta), device=dispositivo, local_files_only=True)
+    # En bfloat16 el decodificador añade ruido; en float32 cuesta poca memoria.
+    modelo.speech_tokenizer.model.to(torch.float32)
+    return modelo
 
 
 def decodificar(modelo, codigos):

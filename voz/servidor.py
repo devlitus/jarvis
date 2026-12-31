@@ -22,7 +22,7 @@ RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ / "rapido"))
 PUERTO = 8765
 INACTIVIDAD_S = 15 * 60  # se cierra solo para no retener VRAM
-VRAM_MINIMA_GB = 3.5     # con menos memoria libre se usa la CPU
+VRAM_MINIMA_GB = 4.5     # con menos memoria libre se usa la CPU
 MAX_CARACTERES = 6000
 MAX_BLOQUE = 450         # el motor admite unos 2 minutos de audio seguidos
 MAX_FRAGMENTO = 110      # en la CPU se generan frases sueltas
@@ -104,15 +104,14 @@ def cargar():
         libre = torch.cuda.mem_get_info()[0] / 1e9 if torch.cuda.is_available() else 0
         elegido = "cuda:0" if libre >= VRAM_MINIMA_GB else "cpu"
     if elegido.startswith("cuda"):
-        from faster_qwen3_tts import FasterQwen3TTS
-        from motor import hablar
+        import motor
 
-        modelo = FasterQwen3TTS.from_pretrained(str(RAIZ / "modelo"), device=elegido, local_files_only=True)
+        modelo = motor.cargar(RAIZ / "modelo", elegido)
 
         def generar(texto):
             for bloque in fragmentar(texto, MAX_BLOQUE):
                 # El límite evita que un fallo del modelo lo deje hablando sin fin.
-                yield from hablar(modelo, bloque, REF_AUDIO, REF_TEXTO, max_codigos=100 + 3 * len(bloque))
+                yield from motor.hablar(modelo, bloque, REF_AUDIO, REF_TEXTO, max_codigos=100 + 3 * len(bloque))
     else:
         from qwen_tts import Qwen3TTSModel
 
