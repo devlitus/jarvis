@@ -1,4 +1,5 @@
 import { escena, type Estado } from "./escena.ts";
+import { interpretar } from "./respuesta.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const quieto = matchMedia("(prefers-reduced-motion: reduce)");
@@ -7,7 +8,7 @@ const NOTAS: Record<string, string> = {
   resumen: "Lee solo una o dos frases de cada respuesta.",
   completo: "Lee toda la respuesta, salvo código y tablas.",
 };
-const HERRAMIENTAS: Record<string, string> = { Read: "Leyendo un archivo", Glob: "Buscando archivos", Grep: "Buscando en el proyecto", Edit: "Preparando un cambio", Write: "Preparando un archivo" };
+const HERRAMIENTAS: Record<string, string> = { Read: "Leyendo un archivo", Glob: "Buscando archivos", Grep: "Buscando en el proyecto", Edit: "Preparando un cambio", Write: "Preparando un archivo", PowerShell: "Preparando un comando" };
 const LETRAS_POR_SEGUNDO = 17.3; // ritmo medido de la voz: sirve para iluminar las palabras a su paso
 const ESPERA_VOZ_MS = 30_000;
 
@@ -30,7 +31,7 @@ function poner(estado: Estado, rotulo: string, frase = "", oida = false) {
   document.body.classList.add(estado);
   escena.estado = estado;
   escena.nivel = 0;
-  if (estado !== "permiso") $("cambio").hidden = true;
+  $("cambio").hidden = !permisos.length; // la propuesta sigue a la vista mientras se contesta
   rotular(rotulo);
   $("frase").textContent = frase;
   $("frase").classList.toggle("oida", oida);
@@ -130,7 +131,12 @@ function alSonar(e: any) {
   // La tarjeta de sonido tarda un instante en reproducir lo que recibe: la imagen espera lo mismo.
   setTimeout(() => {
     if (grabacion) return;
-    if (permisos.length) { escena.nivel = e.fase === "nivel" ? e.nivel : 0; return; } // el aviso hablado no tapa la petición
+    if (permisos.length) { // el aviso hablado no tapa la petición; al terminar, se escucha la respuesta
+      escena.nivel = e.fase === "nivel" ? e.nivel : 0;
+      if (e.fase === "inicio") avisoSonando = e.propia;
+      if (e.fase === "fin" && avisoSonando) { avisoSonando = false; escuchar(true); }
+      return;
+    }
     if (e.fase === "inicio") {
       if (e.propia) { esperando = false; clearTimeout(relojVoz); }
       empezarVoz(e.texto);
@@ -169,8 +175,12 @@ eventos.onmessage = m => {
   if (e.tipo === "voz") alSonar(e);
   if (e.tipo === "permiso") {
     permisos.push(e.permiso);
-    if (!grabacion && permisos.length === 1) mostrarPermiso();
+    if (!grabacion && permisos.length === 1) {
+      mostrarPermiso();
+      if (!$<HTMLInputElement>("voz").checked) escuchar(true); // sin aviso hablado, se escucha ya
+    }
   }
+  if (e.tipo === "permitido") { anotar("yo", `Permitido: ${e.archivo}`); if (escena.estado === "pensando") rotular(`Modificando ${e.archivo.split("/").at(-1)}`); }
   if (e.tipo === "permiso-resuelto") resolverPermiso(e.id);
   if (e.tipo === "respuesta") alResponder(e);
   if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? "Trabajando");
@@ -180,8 +190,13 @@ eventos.onerror = () => { for (const k of ["oido", "claude", "voz"]) situar(k, "
 /* ---------- Permisos ---------- */
 type Permiso = { id: string; herramienta: string; archivo: string; antes: string; despues: string; nota: string };
 const permisos: Permiso[] = [];
-const SI = new Set(["si", "permitir", "permitelo", "si permitelo", "si permitir", "adelante", "si adelante", "de acuerdo"]);
-const NO = new Set(["no", "no permitir", "no lo permitas", "no permitas", "rechazar", "cancelar"]);
+const REPETICIONES = 2; // veces que vuelve a preguntar antes de esperar en silencio
+let dudas = 0;
+let avisoSonando = false; // solo se escucha la respuesta cuando la pregunta ha sonado entera
+function callarVoz() {
+  avisoSonando = false;
+  pedir("/callar", '{"soloVoz":true}').catch(() => {});
+}
 
 /** Muestra las líneas que cambian, con tres de contexto a cada lado. */
 function pintarCambio(antes: string, despues: string) {
@@ -199,61 +214,72 @@ function pintarCambio(antes: string, despues: string) {
     ...(j > 3 ? [linea("salto", `  … ${j - 3} líneas sin cambios`)] : []),
   );
 }
-function mostrarPermiso() {
+function tituloPermiso() {
   const p = permisos[0];
-  const accion = p.herramienta === "Edit" || p.antes ? "Modificar" : p.herramienta === "Write" ? "Crear" : p.herramienta;
-  poner("permiso", "Necesito su permiso", `${accion} ${p.archivo}`);
-  $("cambio-nota").textContent = p.nota;
-  pintarCambio(p.antes, p.despues);
-  $("cambio").hidden = false;
+  const orden = p.herramienta === "PowerShell";
+  const accion = orden ? "Ejecutar" : p.herramienta === "Edit" || p.antes ? "Modificar" : p.herramienta === "Write" ? "Crear" : p.herramienta;
+  return `${accion} ${p.archivo}`;
+}
+function mostrarPermiso(aviso = "") {
+  const p = permisos[0], orden = p.herramienta === "PowerShell";
+  poner("permiso", "Necesito su permiso", tituloPermiso());
+  const ayuda = orden ? "Diga «permítelo» o «no»." : "Diga «sí», «no», «sí a todo», o «no» y lo que prefiera.";
+  $("cambio-nota").textContent = [aviso, p.nota, ayuda].filter(Boolean).join(" ");
+  // Un comando se muestra entero y con ajuste de línea: nada queda oculto a un lado.
+  if (orden) $("cambio-texto").replaceChildren(Object.assign(document.createElement("span"), { className: "orden", textContent: p.despues }));
+  else pintarCambio(p.antes, p.despues);
 }
 /** Vuelve a lo que estuviera pendiente: un permiso o nada. */
 function reposar(rotulo = "A la espera", frase = "") {
   if (permisos.length) mostrarPermiso();
   else poner("reposo", rotulo, frase);
 }
-async function decidir(permitir: boolean, mensaje = "") {
+async function decidir(permitir: boolean, mensaje = "", todo = false) {
   const p = permisos[0];
   if (!p) return;
-  pedir("/callar", '{"soloVoz":true}').catch(() => {});
-  anotar("yo", mensaje || `${permitir ? "Permitido" : "No permitido"}: ${p.archivo}`);
-  const r = await pedir("/permiso", JSON.stringify({ id: p.id, permitir, mensaje })).catch(() => undefined);
+  callarVoz();
+  if (grabacion?.automatica) grabacion.parar?.();
+  dudas = 0;
+  anotar("yo", mensaje || `${permitir ? todo ? "Todo permitido, desde" : "Permitido" : "No permitido"}: ${p.archivo}`);
+  const r = await pedir("/permiso", JSON.stringify({ id: p.id, permitir, mensaje, todo })).catch(() => undefined);
   if (!r) avisar("No he podido enviar su decisión. ¿Sigue en marcha el servidor de la interfaz?");
 }
-/** Con un cambio pendiente, solo un sí o un no exactos deciden; lo demás es un no con indicaciones. */
-function contestarPermiso(texto: string) {
-  const claro = texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim()
-    .replace(/^jarvis /, "").replace(/ (jarvis|gracias|por favor)$/, "");
-  if (SI.has(claro)) return decidir(true);
-  if (NO.has(claro)) return decidir(false);
-  return decidir(false, texto);
+async function contestarPermiso(texto: string) {
+  const p = permisos[0], comando = p.herramienta === "PowerShell", respuesta = interpretar(texto, comando);
+  if (respuesta === "si" || respuesta === "todo") return decidir(true, "", respuesta === "todo");
+  if (respuesta === "no") return decidir(false);
+  if (respuesta === "correccion") return decidir(false, texto);
+  // No está claro: el cambio sigue pendiente y se vuelve a preguntar.
+  mostrarPermiso(`He oído «${texto}».`);
+  if (dudas++ < REPETICIONES) await pedir("/repetir", JSON.stringify({ id: p.id, comando: respuesta === "comando" })).catch(() => {});
 }
 function resolverPermiso(id: string) {
   const n = permisos.findIndex(p => p.id === id);
   if (n < 0) return;
   permisos.splice(n, 1);
+  dudas = 0;
   if (escena.estado !== "permiso" && escena.estado !== "pensando") return;
   if (permisos.length) mostrarPermiso();
   else if (esperando) poner("pensando", "Pensando");
   else poner("reposo", "A la espera");
 }
-$("permitir").onclick = () => decidir(true);
-$("negar").onclick = () => decidir(false);
 
 /* ---------- Dictado ---------- */
-type Grabacion = { suelto: boolean; parar?: () => void };
+type Grabacion = { suelto: boolean; automatica: boolean; parar?: () => void };
+const SILENCIO_MS = 1000, SIN_VOZ_MS = 7000, MAXIMO_MS = 20_000, UMBRAL = .012; // para saber cuándo ha terminado de contestar
 let grabacion: Grabacion | undefined;
 
-async function escuchar() {
-  if (grabacion) return;
+/** Dicta mientras se mantiene la tecla; en automático, hasta que el usuario calla. */
+async function escuchar(automatica = false) {
+  if (grabacion) { if (!automatica) grabacion.automatica = false; return; } // la tecla toma el mando
   const consultado = permisos[0]?.id;
   // También calla a las demás sesiones: la voz es una sola y se harían esperar.
-  if (consultado) pedir("/callar", '{"soloVoz":true}').catch(() => {});
-  else callar();
-  const esta: Grabacion = grabacion = { suelto: false };
+  if (!consultado) callar();
+  else if (!automatica) callarVoz();
+  const esta: Grabacion = grabacion = { suelto: false, automatica };
   let flujo: MediaStream | undefined, contexto: AudioContext | undefined;
   try {
-    poner("pensando", "Abriendo el micrófono");
+    poner("pensando", "Abriendo el micrófono", consultado ? tituloPermiso() : "");
     flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     situar("micro", "lista", flujo.getAudioTracks()[0].label || "Permitido");
     if (esta.suelto) { grabacion = undefined; return reposar("Micrófono listo", "Mantenga pulsado hasta terminar de hablar."); }
@@ -267,26 +293,28 @@ async function escuchar() {
     const fin = new Promise(r => { grabadora.onstop = r; });
     grabadora.start();
     const inicio = performance.now();
-    poner("escuchando", "Le escucho");
-    let midiendo = true;
-    const medir = () => {
-      if (!midiendo) return;
+    poner("escuchando", "Le escucho", consultado ? tituloPermiso() : "");
+    let ultimaVoz = 0;
+    const medidor = setInterval(() => {
       analizador.getFloatTimeDomainData(muestras);
-      escena.nivel = Math.min(1, Math.sqrt(muestras.reduce((s, x) => s + x * x, 0) / muestras.length) * 7);
-      requestAnimationFrame(medir);
-    };
-    medir();
+      const volumen = Math.sqrt(muestras.reduce((s, x) => s + x * x, 0) / muestras.length), ahora = performance.now();
+      escena.nivel = Math.min(1, volumen * 7);
+      if (volumen > UMBRAL) ultimaVoz = ahora;
+      const callado = ultimaVoz ? ahora - ultimaVoz > SILENCIO_MS : ahora - inicio > SIN_VOZ_MS;
+      if (esta.automatica && (callado || ahora - inicio > MAXIMO_MS)) esta.parar?.();
+    }, 40);
     await new Promise<void>(r => { esta.parar = r; if (esta.suelto) r(); });
     await new Promise(r => setTimeout(r, 250)); // no cortar la última sílaba
-    midiendo = false;
+    clearInterval(medidor);
     grabadora.stop();
     await fin;
     // Se cierra enseguida: con el micrófono abierto, los auriculares Bluetooth suenan peor.
     flujo.getTracks().forEach(t => t.stop());
     grabacion = undefined;
+    if (esta.automatica && !ultimaVoz) return reposar();
     if (performance.now() - inicio < 600) return reposar("Demasiado breve", "Mantenga pulsado hasta terminar de hablar.");
 
-    poner("pensando", "Transcribiendo");
+    poner("pensando", "Transcribiendo", consultado ? tituloPermiso() : "");
     const audio = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await new Blob(trozos).arrayBuffer());
     const { texto, error } = await (await pedir("/transcribir", audio.getChannelData(0))).json();
     if (grabacion) return; // ya está dictando otra cosa
@@ -306,7 +334,7 @@ async function escuchar() {
   }
 }
 function soltar() {
-  if (!grabacion) return;
+  if (!grabacion || grabacion.automatica) return;
   grabacion.suelto = true;
   grabacion.parar?.();
 }

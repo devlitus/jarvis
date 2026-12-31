@@ -5,7 +5,9 @@
  * GET  /eventos     SSE con todo lo que ocurre
  * POST /transcribir audio float32 mono a 16 kHz -> {"texto": "..."}
  * POST /mensaje     {"texto": "..."} para Claude
- * POST /permiso     {"id": "...", "permitir": true|false, "mensaje": "..."}: decide sobre un cambio pendiente
+ * POST /permiso     {"id": "...", "permitir": true|false, "mensaje": "...", "todo": true|false}: decide sobre algo pendiente;
+ *                   con «todo», también los demás cambios de archivos del proyecto hasta que Claude termine de responder
+ * POST /repetir     {"id": "...", "comando": true|false}: vuelve a preguntar en voz alta
  * POST /callar      detiene la voz e interrumpe a Claude; con {"soloVoz": true}, solo la voz
  * POST /ajustes     {"modo": "auto|resumen|completo", "voz": true|false}
  */
@@ -27,8 +29,8 @@ const MODOS = ["auto", "resumen", "completo"];
 const INDICACIONES = `Está hablando con el usuario por una interfaz de voz: él dicta y su respuesta se lee en alto.
 Responda en una a tres frases, sin listas, tablas ni código, salvo que le pida detalle.
 Puede haber errores de transcripción: deduzca lo evidente y pregunte si cambia el sentido.
-Puede leer y modificar archivos del proyecto, pero no ejecutar programas; si se lo piden, dígalo.
-Cada modificación se le muestra al usuario para que la apruebe: no pida permiso de palabra antes de hacerla.
+Puede leer y modificar archivos del proyecto y ejecutar comandos de PowerShell.
+Cada modificación y cada comando se le muestran al usuario para que los apruebe: no pida permiso de palabra antes.
 Si la rechaza con una indicación, sígala. Si la rechaza sin más, no insista y pregunte qué prefiere.`;
 
 type Pieza = "oido" | "claude" | "voz";
@@ -104,21 +106,38 @@ function pedirPermiso(id: string, herramienta: string, entrada: any) {
     if (existe) antes = readFileSync(ruta, "utf8");
     despues = String(entrada.content ?? "");
     nota = existe ? "Se reescribirá el archivo entero." : "Es un archivo nuevo.";
+  } else if (herramienta === "PowerShell") {
+    despues = String(entrada.command ?? "");
+    if (entrada.description) nota = `Según Claude: ${entrada.description}`;
+    if (entrada.run_in_background) nota = `Se ejecutará en segundo plano. ${nota}`.trim();
   } else despues = JSON.stringify(entrada, null, 2);
   if (fuera) nota = `Está fuera del proyecto. ${nota}`.trim();
-  const permiso = { id, herramienta, archivo: fuera ? ruta : relativa.replaceAll("\\", "/"), antes, despues, nota, entrada };
+  const archivo = herramienta === "PowerShell" ? "un comando" : fuera ? ruta : relativa.replaceAll("\\", "/");
+  // La configuración (.git, .claude, .mcp.json…) y los comandos se consultan siempre.
+  const corriente = (herramienta === "Edit" || herramienta === "Write") && !fuera && !relativa.split(/[\\/]/).some(p => p.startsWith("."));
+  if (todoPermitido && corriente) {
+    emitir({ tipo: "permitido", archivo });
+    return responderPermiso(id, { behavior: "allow", updatedInput: entrada });
+  }
+  const permiso = { id, herramienta, archivo, antes, despues, nota, entrada };
   permisos.set(id, permiso);
   emitir({ tipo: "permiso", permiso: paraLaPagina(permiso) });
-  const verbo = { Edit: "modificar", Write: "escribir" }[herramienta] ?? "usar";
-  hablar(`Necesito su permiso para ${verbo} ${relativa.split(/[\\/]/).at(-1) || "un archivo"}.`);
+  const nombre = archivo.split(/[\\/]/).at(-1);
+  if (herramienta === "PowerShell") hablar(`Quiero ejecutar un comando. ${entrada.description ?? ""}. Si está de acuerdo, diga: permítelo.`);
+  else hablar(`Quiero ${herramienta === "Edit" ? "modificar" : herramienta === "Write" ? "escribir" : "usar"} ${nombre}. ¿Me lo permite?${explicado ? "" : " Diga sí, no, o sí a todo."}`);
+  explicado = true;
 }
-function decidir(id: string, permitir: boolean, mensaje: string) {
+function responderPermiso(id: string, response: object) {
+  escribirAClaude({ type: "control_response", response: { subtype: "success", request_id: id, response } });
+}
+function decidir(id: string, permitir: boolean, mensaje: string, todo = false) {
   const permiso = permisos.get(id);
   if (!permiso) return false;
   retirarPermiso(id);
-  escribirAClaude({ type: "control_response", response: { subtype: "success", request_id: id, response: permitir
+  if (permitir && todo) todoPermitido = true;
+  responderPermiso(id, permitir
     ? { behavior: "allow", updatedInput: permiso.entrada }
-    : { behavior: "deny", message: mensaje ? `El usuario ha rechazado este cambio y dice: ${mensaje}` : "El usuario ha rechazado este cambio." } } });
+    : { behavior: "deny", message: mensaje ? `El usuario ha rechazado esta acción y dice: ${mensaje}` : "El usuario ha rechazado esta acción." });
   return true;
 }
 function retirarPermiso(id: string) {
@@ -129,6 +148,8 @@ function retirarPermiso(id: string) {
 let claude: ChildProcessWithoutNullStreams | undefined;
 type Permiso = { id: string; herramienta: string; archivo: string; antes: string; despues: string; nota: string; entrada: any };
 const permisos = new Map<string, Permiso>(); // cambios a la espera de la decisión del usuario
+let todoPermitido = false; // «sí a todo»: vale para la petición en curso y solo para archivos del proyecto
+let explicado = false; // ya se ha dicho en voz alta qué se puede contestar
 const paraLaPagina = ({ entrada, ...p }: Permiso) => p;
 let sesion = "";
 const turnos: { descartado: boolean }[] = []; // mensajes sin respuesta todavía
@@ -137,8 +158,10 @@ function arrancarClaude() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC)/.test(k)));
   const p = spawn("claude", [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-    "--model", MODELO, "--tools", "Read,Glob,Grep,Edit,Write", "--strict-mcp-config",
-    // Cada cambio se consulta con el usuario a través de pedirPermiso.
+    "--model", MODELO, "--tools", "Read,Glob,Grep,Edit,Write,PowerShell", "--strict-mcp-config",
+    // Sin esta regla, los comandos de solo lectura o ya permitidos en los ajustes no se consultarían.
+    "--settings", JSON.stringify({ permissions: { ask: ["PowerShell"] } }),
+    // Cada cambio y cada comando se consultan con el usuario a través de pedirPermiso.
     "--permission-mode", "manual", "--permission-prompt-tool", "stdio",
     "--append-system-prompt", INDICACIONES,
     ...(sesion ? ["--resume", sesion] : []),
@@ -159,11 +182,13 @@ function arrancarClaude() {
     } else if (m.type === "control_request" && m.request.subtype === "can_use_tool") {
       try { pedirPermiso(m.request_id, m.request.tool_name, m.request.input); } catch (e) {
         // Si no se puede mostrar el cambio, no se permite.
-        escribirAClaude({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { behavior: "deny", message: `No se ha podido mostrar el cambio: ${e}` } } });
+        permisos.delete(m.request_id);
+        responderPermiso(m.request_id, { behavior: "deny", message: `No se ha podido mostrar el cambio: ${e}` });
       }
     } else if (m.type === "control_cancel_request") {
       retirarPermiso(m.request_id);
     } else if (m.type === "result") {
+      todoPermitido = explicado = false;
       const bien = m.subtype === "success" && !m.is_error;
       if (!turnos.shift()?.descartado) emitir({ tipo: "respuesta", bien, texto: String(m.result ?? m.errors?.join(" ") ?? "Claude no ha podido responder") });
     }
@@ -172,6 +197,7 @@ function arrancarClaude() {
     if (claude !== p) return;
     claude = undefined;
     turnos.length = 0;
+    todoPermitido = explicado = false;
     for (const id of [...permisos.keys()]) retirarPermiso(id);
     if (codigo) {
       console.error(fallo);
@@ -189,6 +215,7 @@ function preguntar(texto: string) {
   escribirAClaude({ type: "user", message: { role: "user", content: [{ type: "text", text: texto }] } });
 }
 async function callar(soloVoz: boolean) {
+  if (!soloVoz) todoPermitido = false;
   if (turnos.length && !soloVoz) {
     for (const id of [...permisos.keys()]) decidir(id, false, "");
     for (const t of turnos) t.descartado = true;
@@ -198,9 +225,11 @@ async function callar(soloVoz: boolean) {
 }
 
 // Las respuestas las leen los hooks; esto es para los avisos de la propia interfaz.
-function hablar(texto: string) {
+// Callan a las demás voces: una pregunta no puede quedarse esperando detrás de otra respuesta.
+async function hablar(texto: string) {
   if (!ajustes().voz) return;
-  fetch(`${URL_VOZ}/hablar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, sesion }) }).catch(() => {});
+  const pedir = (ruta: string, datos: object) => fetch(URL_VOZ + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
+  try { await pedir("/callar", {}); await pedir("/hablar", { texto, sesion }); } catch { /* sin voz, la petición sigue en pantalla */ }
 }
 
 /* ---------- Voz: la reproducen los hooks y el servidor de voz; aquí solo se escucha qué suena ---------- */
@@ -238,6 +267,7 @@ const WEB: Record<string, [string, string]> = {
   "/": ["index.html", "text/html"],
   "/estilos.css": ["estilos.css", "text/css"],
   "/escena.ts": ["escena.ts", "text/javascript"],
+  "/respuesta.ts": ["respuesta.ts", "text/javascript"],
   "/principal.ts": ["principal.ts", "text/javascript"],
 };
 async function cuerpo(req: IncomingMessage, maximo: number) {
@@ -289,8 +319,13 @@ const servidor = createServer(async (req, res) => {
     }
     if (ruta === "/callar") { await callar(datos.soloVoz === true); return responder(res, 200, { ok: true }); }
     if (ruta === "/permiso") {
-      const hecho = decidir(String(datos.id), datos.permitir === true, String(datos.mensaje ?? "").trim());
+      const hecho = decidir(String(datos.id), datos.permitir === true, String(datos.mensaje ?? "").trim(), datos.todo === true);
       return responder(res, hecho ? 200 : 409, hecho ? { ok: true } : { error: "Ese permiso ya no está pendiente" });
+    }
+    if (ruta === "/repetir") {
+      if (!permisos.has(String(datos.id))) return responder(res, 409, { error: "Ese permiso ya no está pendiente" });
+      hablar(datos.comando === true ? "Para ejecutarlo, diga: permítelo. Si no, diga: no." : "No le he entendido. ¿Lo hago, sí o no?");
+      return responder(res, 200, { ok: true });
     }
     if (ruta === "/ajustes") {
       if (MODOS.includes(datos.modo)) writeFileSync(join(VOZ, "MODO"), datos.modo);
