@@ -116,10 +116,23 @@ pnpm -C interfaz compilar
 
 El programa queda en `interfaz/src-tauri/target/release/jarvis.exe`. Guarda la ruta del repositorio, así que hay que volver a compilarlo si se mueve la carpeta. Los cambios en `interfaz/web/` y `servidor.ts` no necesitan compilación: basta con cerrar y abrir.
 
+Para abrirlo desde el escritorio, el menú Inicio o con Ctrl+Alt+J, cree los accesos directos una vez:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File interfaz/accesos.ps1
+```
+
 La primera vez pide permiso para el micrófono. Mantenga el espaciador, espere a leer «Le escucho», hable y suelte. Si algo falla, revise `interfaz/jarvis.log`.
 
 También funciona sin la ventana: `pnpm -C interfaz start` y <http://127.0.0.1:8770> en Chrome.
-Claude puede leer y modificar archivos, pero no ejecutar programas. Antes de cada cambio, la ventana muestra las líneas afectadas y espera su decisión: con los botones, o diciendo «sí, permítelo» o «no». Cualquier otra frase rechaza el cambio y le llega a Claude como indicación.
+Claude puede leer y modificar archivos y ejecutar comandos de PowerShell, siempre con su permiso. La ventana muestra el cambio o la orden completa, lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
+
+- «Sí», «vale», «te doy permiso»: aprueba ese cambio.
+- «Sí a todo»: aprueba también los demás cambios de archivos del proyecto hasta que termine de responder. No incluye los comandos, la configuración (`.git`, `.claude`…) ni lo que esté fuera del proyecto.
+- «No», o «no, mejor…» seguido de lo que prefiera: rechaza el cambio y Claude recibe la indicación.
+- Los comandos exigen una frase explícita, como «permítelo» o «adelante»: un «sí» suelto no basta.
+
+Si la respuesta no se entiende, vuelve a preguntar. Si no contesta, la petición sigue pendiente: mantenga el espaciador para responder cuando quiera.
 
 El dictado se transcribe en el propio equipo, con la CPU. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo se cambia con la variable `JARVIS_MODELO` (`sonnet` por defecto).
 
