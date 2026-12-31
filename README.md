@@ -2,7 +2,7 @@
 
 Proyecto personal para manejar Claude Code por voz, con síntesis de voz local y sin coste por uso.
 
-**Estado actual:** Claude Code responde en voz alta. Para dictar se usa la función propia de la aplicación. La interfaz visual es un plan: todavía no existe.
+**Estado actual:** Claude Code responde en voz alta. Hay una primera interfaz propia, en pruebas, para dictar y ver las respuestas; desde ella Claude puede leer archivos y, con su permiso, modificarlos.
 
 ## Cómo funciona
 
@@ -102,6 +102,27 @@ Añada esto a `.claude/settings.local.json`. Si el archivo ya existe, combine la
 
 Abra Claude Code en el repositorio y envíe un mensaje: la respuesta se leerá en voz alta. La primera tarda más, porque hay que cargar el modelo.
 
+### Interfaz
+
+Es una aplicación de escritorio hecha con Tauri 2, que muestra una página web local dentro de una ventana propia. Al abrirse arranca `interfaz/servidor.ts` y al cerrarse lo detiene.
+
+Requiere Node 24 o posterior, pnpm, Rust con las herramientas de C++ de Visual Studio y el modelo `Systran/faster-whisper-small` en la caché de Hugging Face. Para prepararla:
+
+```powershell
+uv sync --project interfaz/oido
+pnpm -C interfaz install
+pnpm -C interfaz compilar
+```
+
+El programa queda en `interfaz/src-tauri/target/release/jarvis.exe`. Guarda la ruta del repositorio, así que hay que volver a compilarlo si se mueve la carpeta. Los cambios en `interfaz/web/` y `servidor.ts` no necesitan compilación: basta con cerrar y abrir.
+
+La primera vez pide permiso para el micrófono. Mantenga el espaciador, espere a leer «Le escucho», hable y suelte. Si algo falla, revise `interfaz/jarvis.log`.
+
+También funciona sin la ventana: `pnpm -C interfaz start` y <http://127.0.0.1:8770> en Chrome.
+Claude puede leer y modificar archivos, pero no ejecutar programas. Antes de cada cambio, la ventana muestra las líneas afectadas y espera su decisión: con los botones, o diciendo «sí, permítelo» o «no». Cualquier otra frase rechaza el cambio y le llega a Claude como indicación.
+
+El dictado se transcribe en el propio equipo, con la CPU. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo se cambia con la variable `JARVIS_MODELO` (`sonnet` por defecto).
+
 ### Qué se lee
 
 Lo decide el archivo `voz/MODO`, que contiene una sola palabra. Se consulta en cada respuesta, así que no hace falta reiniciar nada.
@@ -140,6 +161,12 @@ Revise `voz/logs/servidor.log` (salida del servidor) y `voz/logs/metricas.jsonl`
 
 ```text
 CLAUDE.md             Personalidad e instrucciones de voz para Claude
+interfaz/
+  servidor.ts         Une la página, el dictado, Claude y la voz
+  web/                Página: retrato de Jarvis y conversación
+  src-tauri/          Ventana de escritorio
+  oido/               Transcripción local con Whisper
+  maqueta.html        Primera maqueta, con datos de ejemplo y otra figura
 voz/
   servidor.py         Servidor local de síntesis y reproducción
   hook_stop.py        Envía cada respuesta al servidor
