@@ -3,6 +3,7 @@
 Usa el motor acelerado y se ejecuta con rapido/.venv. La versión anterior está en el primer commit.
 
 GET  /estado  -> estado y métricas de la última frase
+GET  /sonido  -> eventos SSE con lo que suena en cada momento, para animar la interfaz
 POST /hablar  -> {"texto": "...", "modo": "resumen"}; responde al instante y habla en segundo plano
                  opcional: "reproducir" (false solo mide) y "sesion" (quién habla)
 POST /callar  -> detiene el audio y descarta lo pendiente; con {"sesion": "..."}, solo lo de esa sesión
@@ -32,7 +33,8 @@ REF_TEXTO = "Hola, soy Jarvis. Todos los sistemas están en línea. ¿En qué pu
 
 estado = {"listo": False, "dispositivo": None, "carga_s": None, "ultima": None, "error": None}
 cola: "queue.Queue[dict]" = queue.Queue(maxsize=5)
-altavoz: "queue.Queue[tuple]" = queue.Queue()  # (sesion, turno, onda, recibido); onda None = fin
+altavoz: "queue.Queue[tuple]" = queue.Queue()  # (sesion, turno, onda, recibido, texto); onda None = fin
+oyentes = set()  # una cola por cada conexión a /sonido
 turnos = {}  # por sesión; aumenta con cada /callar y lo de turnos anteriores se descarta
 turno_general = 0  # igual, pero para todas las sesiones a la vez
 ultimo_uso = time.monotonic()
@@ -46,6 +48,15 @@ def registrar(**datos):
     datos["hora"] = time.strftime("%Y-%m-%d %H:%M:%S")
     with open(RAIZ / "logs" / "metricas.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(datos, ensure_ascii=False) + "\n")
+
+
+def avisar(**datos):
+    """Informa a la interfaz sin retrasar nunca el audio: si no da abasto, pierde eventos."""
+    for oyente in list(oyentes):
+        try:
+            oyente.put_nowait(datos)
+        except queue.Full:
+            pass
 
 
 def fragmentar(texto, maximo):
@@ -86,8 +97,9 @@ def reproducir():
     global ultimo_uso
     salida = None
     nueva = True  # la próxima onda empieza una frase
+    sonado = 0.0  # segundos de la frase ya enviados a la tarjeta
     while True:
-        sesion, de_turno, onda, recibido = altavoz.get()
+        sesion, de_turno, onda, recibido, texto = altavoz.get()
         try:
             if onda is None:
                 nueva = True
@@ -96,6 +108,7 @@ def reproducir():
                     # stop() espera a que suene lo pendiente; abort() lo descarta.
                     vieja.stop() if de_turno == turno_de(sesion) else vieja.abort()
                     vieja.close()
+                    avisar(tipo="fin", sesion=sesion)
                 continue
             for i in range(0, len(onda), HZ // 20):
                 if de_turno != turno_de(sesion) or (RAIZ / "SILENCIO").exists():
@@ -119,6 +132,11 @@ def reproducir():
                 if nueva:
                     estado["sonido_s"] = round(time.monotonic() - recibido, 2)
                     nueva = False
+                    sonado = 0.0
+                    avisar(tipo="inicio", sesion=sesion, texto=texto)
+                sonado += len(parte) / HZ
+                avisar(tipo="nivel", nivel=round(min(1.0, float((parte ** 2).mean()) ** 0.5 * 5), 3),
+                       sonado=round(sonado, 2), retraso=round(salida.latency, 3))
         except Exception as e:
             registrar(evento="error_audio", error=repr(e))
         finally:
@@ -200,7 +218,7 @@ def trabajar():
                 onda = np.asarray(onda, dtype=np.float32)
                 ondas.append(onda)
                 if pedido["reproducir"]:
-                    altavoz.put((pedido["sesion"], pedido["turno"], onda, pedido["recibido"]))
+                    altavoz.put((pedido["sesion"], pedido["turno"], onda, pedido["recibido"], pedido["texto"]))
             generar_s = time.monotonic() - t
             if ondas:
                 sf.write(RAIZ / "logs" / f"ultima_{pedido['modo']}.wav",
@@ -222,7 +240,7 @@ def trabajar():
             registrar(evento="error_frase", error=repr(e))
         finally:
             if pedido["reproducir"]:
-                altavoz.put((pedido["sesion"], pedido["turno"], None, pedido["recibido"]))
+                altavoz.put((pedido["sesion"], pedido["turno"], None, pedido["recibido"], ""))
             ultimo_uso = time.monotonic()
             cola.task_done()
 
@@ -253,8 +271,28 @@ class Manejador(BaseHTTPRequestHandler):
             self.responder(403, {"error": "origen no permitido"})
         return ok
 
+    def emitir_sonido(self):
+        oyente = queue.Queue(maxsize=400)
+        oyentes.add(oyente)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.end_headers()
+            while True:
+                try:
+                    linea = "data: " + json.dumps(oyente.get(timeout=10), ensure_ascii=False)
+                except queue.Empty:
+                    linea = ": sigo aquí"  # detecta las conexiones cerradas
+                self.wfile.write((linea + "\n\n").encode())
+        except OSError:
+            pass
+        finally:
+            oyentes.discard(oyente)
+
     def do_GET(self):
         if self.permitido():
+            if self.path == "/sonido":
+                return self.emitir_sonido()
             self.responder(200, {**estado, "pendientes": cola.unfinished_tasks, "sonando": altavoz.unfinished_tasks})
 
     def do_POST(self):
