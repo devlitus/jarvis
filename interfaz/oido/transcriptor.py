@@ -11,7 +11,7 @@ import sys
 
 MODELO = os.environ.get("JARVIS_WHISPER", "small")
 # Orienta el reconocimiento hacia el vocabulario habitual.
-CONTEXTO = "Jarvis, Claude, Claude Code, commit, hook, README, TypeScript, Python, servidor, interfaz."
+CONTEXTO = "Jarvis, Claude, Claude Code, Git, commit, push, branch, main, origin, hook, README,TypeScript, Python, servidor, interfaz."
 
 
 def main():
