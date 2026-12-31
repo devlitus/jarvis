@@ -53,9 +53,9 @@ def resumen(mensaje: str) -> str:
     return texto
 
 
-def enviar(texto: str, modo: str) -> None:
+def enviar(texto: str, modo: str, sesion: str) -> None:
     # El servidor lee hasta 6000 caracteres y rechaza las peticiones demasiado grandes.
-    datos = json.dumps({"texto": texto[:6000], "modo": modo}).encode()
+    datos = json.dumps({"texto": texto[:6000], "modo": modo, "sesion": sesion}).encode()
     abrir(urllib.request.Request(
         f"{URL}/hablar", datos, {"Content-Type": "application/json"}), timeout=3).close()
 
@@ -82,8 +82,9 @@ def main() -> None:
         modo, texto = "resumen", resumen(mensaje)
     if not texto:
         return
+    sesion = entrada.get("session_id") or ""
     try:
-        return enviar(texto, modo)
+        return enviar(texto, modo, sesion)
     except urllib.error.HTTPError:
         return
     except OSError:
@@ -91,7 +92,7 @@ def main() -> None:
     for _ in range(20):
         time.sleep(0.5)
         try:
-            return enviar(texto, modo)
+            return enviar(texto, modo, sesion)
         except OSError:
             pass
 

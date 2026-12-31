@@ -4,8 +4,8 @@ Usa el motor acelerado y se ejecuta con rapido/.venv. La versión anterior está
 
 GET  /estado  -> estado y métricas de la última frase
 POST /hablar  -> {"texto": "...", "modo": "resumen"}; responde al instante y habla en segundo plano
-                 opcional: "reproducir" (false solo mide)
-POST /callar  -> detiene el audio y descarta lo pendiente
+                 opcional: "reproducir" (false solo mide) y "sesion" (quién habla)
+POST /callar  -> detiene el audio y descarta lo pendiente; con {"sesion": "..."}, solo lo de esa sesión
 POST /salir   -> cierra el servidor y libera la memoria
 """
 import json
@@ -32,9 +32,14 @@ REF_TEXTO = "Hola, soy Jarvis. Todos los sistemas están en línea. ¿En qué pu
 
 estado = {"listo": False, "dispositivo": None, "carga_s": None, "ultima": None, "error": None}
 cola: "queue.Queue[dict]" = queue.Queue(maxsize=5)
-altavoz: "queue.Queue[tuple]" = queue.Queue()  # (turno, onda, recibido); onda None = fin
-turno = 0  # aumenta con cada /callar; lo de turnos anteriores se descarta
+altavoz: "queue.Queue[tuple]" = queue.Queue()  # (sesion, turno, onda, recibido); onda None = fin
+turnos = {}  # por sesión; aumenta con cada /callar y lo de turnos anteriores se descarta
+turno_general = 0  # igual, pero para todas las sesiones a la vez
 ultimo_uso = time.monotonic()
+
+
+def turno_de(sesion):
+    return turno_general, turnos.get(sesion, 0)
 
 
 def registrar(**datos):
@@ -59,36 +64,62 @@ def fragmentar(texto, maximo):
     return [p for p in partes if re.search(r"\w", p)]
 
 
-def reproducir():
-    """Escribe el audio en la tarjeta de sonido según llega; /callar lo corta al momento."""
-    global ultimo_uso
+def abrir_salida():
     import sounddevice as sd
 
+    # Reiniciar PortAudio actualiza la lista de dispositivos.
+    sd._terminate()
+    sd._initialize()
+    # El primer dispositivo de salida de MME es el asignador de Windows, que usa la salida elegida.
+    mme = next(a for a in sd.query_hostapis() if a["name"] == "MME")
+    asignador = next(d for d in mme["devices"] if sd.query_devices(d)["max_output_channels"] > 0)
+    salida = sd.OutputStream(device=asignador, samplerate=HZ, channels=1, dtype="float32")
+    salida.start()
+    return salida
+
+
+def reproducir():
+    """Escribe el audio en la tarjeta de sonido según llega; /callar lo corta al momento.
+
+    La salida solo está abierta mientras habla.
+    """
+    global ultimo_uso
     salida = None
+    nueva = True  # la próxima onda empieza una frase
     while True:
-        de_turno, onda, recibido = altavoz.get()
+        sesion, de_turno, onda, recibido = altavoz.get()
         try:
-            vigente = de_turno == turno and not (RAIZ / "SILENCIO").exists()
-            if vigente and onda is not None:
-                if salida is None:
-                    # Reiniciar PortAudio hace que respete la salida elegida ahora en Windows.
-                    sd._terminate()
-                    sd._initialize()
-                    salida = sd.OutputStream(samplerate=HZ, channels=1, dtype="float32")
-                    salida.start()
+            if onda is None:
+                nueva = True
+                if salida is not None:
+                    vieja, salida = salida, None
+                    # stop() espera a que suene lo pendiente; abort() lo descarta.
+                    vieja.stop() if de_turno == turno_de(sesion) else vieja.abort()
+                    vieja.close()
+                continue
+            for i in range(0, len(onda), HZ // 20):
+                if de_turno != turno_de(sesion) or (RAIZ / "SILENCIO").exists():
+                    break
+                parte = onda[i:i + HZ // 20].reshape(-1, 1)
+                try:
+                    if salida is None:
+                        salida = abrir_salida()
+                    salida.write(parte)
+                except Exception as e:
+                    # Por ejemplo, si se desconectan los auriculares: se reabre y se repite.
+                    registrar(evento="error_audio", error=repr(e))
+                    if salida is not None:
+                        try:
+                            salida.close()
+                        except Exception:
+                            pass
+                    salida = None
+                    salida = abrir_salida()
+                    salida.write(parte)
+                if nueva:
                     estado["sonido_s"] = round(time.monotonic() - recibido, 2)
-                for i in range(0, len(onda), HZ // 20):
-                    if de_turno != turno:
-                        vigente = False
-                        break
-                    salida.write(onda[i:i + HZ // 20].reshape(-1, 1))
-            if salida is not None and (onda is None or not vigente):
-                # stop() espera a que suene lo pendiente; abort() lo descarta.
-                salida.stop() if vigente else salida.abort()
-                salida.close()
-                salida = None
+                    nueva = False
         except Exception as e:
-            salida = None
             registrar(evento="error_audio", error=repr(e))
         finally:
             ultimo_uso = time.monotonic()
@@ -157,7 +188,7 @@ def trabajar():
             pausas = audio_s = fin_audio = 0.0
             ondas = []
             for onda in generar(pedido["texto"]):
-                if pedido["turno"] != turno:
+                if pedido["turno"] != turno_de(pedido["sesion"]):
                     break
                 ahora = time.monotonic() - t
                 if primero is None:
@@ -169,7 +200,7 @@ def trabajar():
                 onda = np.asarray(onda, dtype=np.float32)
                 ondas.append(onda)
                 if pedido["reproducir"]:
-                    altavoz.put((pedido["turno"], onda, pedido["recibido"]))
+                    altavoz.put((pedido["sesion"], pedido["turno"], onda, pedido["recibido"]))
             generar_s = time.monotonic() - t
             if ondas:
                 sf.write(RAIZ / "logs" / f"ultima_{pedido['modo']}.wav",
@@ -177,7 +208,7 @@ def trabajar():
             estado["ultima"] = {
                 "modo": pedido["modo"],
                 "caracteres": len(pedido["texto"]),
-                "cancelado": pedido["turno"] != turno,
+                "cancelado": pedido["turno"] != turno_de(pedido["sesion"]),
                 "cola_s": round(t - pedido["recibido"], 2),
                 "primer_audio_s": round(primero or 0, 2),
                 "generar_s": round(generar_s, 2),
@@ -191,7 +222,7 @@ def trabajar():
             registrar(evento="error_frase", error=repr(e))
         finally:
             if pedido["reproducir"]:
-                altavoz.put((pedido["turno"], None, pedido["recibido"]))
+                altavoz.put((pedido["sesion"], pedido["turno"], None, pedido["recibido"]))
             ultimo_uso = time.monotonic()
             cola.task_done()
 
@@ -227,7 +258,7 @@ class Manejador(BaseHTTPRequestHandler):
             self.responder(200, {**estado, "pendientes": cola.unfinished_tasks, "sonando": altavoz.unfinished_tasks})
 
     def do_POST(self):
-        global ultimo_uso, turno
+        global ultimo_uso, turno_general
         if not self.permitido():
             return
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
@@ -237,7 +268,15 @@ class Manejador(BaseHTTPRequestHandler):
             threading.Timer(0.2, os._exit, (0,)).start()
             return
         if self.path == "/callar":
-            turno += 1
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 20000)
+                sesion = str(json.loads(self.rfile.read(n) or b"{}").get("sesion") or "")
+            except (ValueError, AttributeError):
+                return self.responder(400, {"error": "JSON no válido"})
+            if sesion:
+                turnos[sesion] = turnos.get(sesion, 0) + 1
+            else:
+                turno_general += 1
             return self.responder(200, {"ok": True})
         if self.path != "/hablar":
             return self.responder(404, {"error": "ruta desconocida"})
@@ -245,6 +284,7 @@ class Manejador(BaseHTTPRequestHandler):
             n = min(int(self.headers.get("Content-Length", 0)), 20000)
             datos = json.loads(self.rfile.read(n))
             texto = str(datos["texto"]).strip()[:MAX_CARACTERES]
+            sesion = str(datos.get("sesion") or "")
             modo = "completo" if datos.get("modo") == "completo" else "resumen"
         except (ValueError, KeyError, TypeError):
             return self.responder(400, {"error": "JSON no válido"})
@@ -256,7 +296,8 @@ class Manejador(BaseHTTPRequestHandler):
                 "texto": texto, "modo": modo,
                 "reproducir": datos.get("reproducir", True) is not False,
                 "recibido": time.monotonic(),
-                "turno": turno,
+                "sesion": sesion,
+                "turno": turno_de(sesion),
             })
         except queue.Full:
             return self.responder(429, {"error": "cola llena"})

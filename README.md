@@ -2,7 +2,7 @@
 
 Proyecto personal para manejar Claude Code por voz, con síntesis de voz local y sin coste por uso.
 
-**Estado actual:** Claude Code responde en voz alta. Escuchar al usuario y tener una interfaz visual son planes: todavía no existen.
+**Estado actual:** Claude Code responde en voz alta. Para dictar se usa la función propia de la aplicación. La interfaz visual es un plan: todavía no existe.
 
 ## Cómo funciona
 
@@ -13,12 +13,12 @@ Claude termina de responder
             └─ Qwen3-TTS ─> altavoces
 
 El usuario envía un mensaje
-  └─ hook UserPromptSubmit (voz/hook_callar.py) ─> detiene la voz
+  └─ hook UserPromptSubmit (voz/hook_callar.py) ─> detiene la voz y arranca el servidor si falta
 ```
 
 Un *hook* es un comando que Claude Code ejecuta solo cuando ocurre un evento.
 
-- El hook `Stop` arranca el servidor si no está en marcha.
+- Los hooks arrancan el servidor si no está en marcha.
 - El servidor mantiene el modelo cargado, reproduce el audio mientras lo genera y se cierra tras 15 minutos sin uso para liberar la memoria.
 - La síntesis se hace en el propio equipo: el texto no se envía a ningún servicio de voz externo.
 
@@ -143,7 +143,7 @@ CLAUDE.md             Personalidad e instrucciones de voz para Claude
 voz/
   servidor.py         Servidor local de síntesis y reproducción
   hook_stop.py        Envía cada respuesta al servidor
-  hook_callar.py      Detiene la voz al enviar un mensaje
+  hook_callar.py      Detiene la voz al enviar un mensaje y arranca el servidor
   comparar.py         Mide el servidor sin reproducir audio
   ejemplo.md          Respuesta de ejemplo para las mediciones
   rapido/
