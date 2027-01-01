@@ -23,18 +23,16 @@ function medir() {
   marco.style.maxHeight = "";
 }
 /**
- * La llama la ventana al colocarse. «lado»: dónde está la figura, encima o lejos, en la esquina; vacío, sin haz.
- * «x»: si está encima, su centro, en píxeles de la pantalla.
+ * La llama la ventana al colocarse. «sitio»: dónde está la figura, cerca, a su derecha, o lejos, en la esquina; vacío, sin haz.
  */
-function situar(lado: "arriba" | "lejos" | "", x: number) {
-  marco.classList.toggle("arriba", lado === "arriba");
-  marco.classList.toggle("lejos", lado === "lejos");
-  marco.style.setProperty("--x", lado === "arriba" ? `${x / devicePixelRatio}px` : "50%");
+function situar(sitio: "cerca" | "lejos" | "") {
+  marco.classList.toggle("cerca", sitio === "cerca");
+  marco.classList.toggle("lejos", sitio === "lejos");
   if (porEntrar) marco.classList.add("entra");
   porEntrar = false;
 }
 Object.assign(window, { situar });
-// El haz largo está en otra ventana (haz.html): sigue el color, la entrada y la salida de la ficha.
+// El haz está en otra ventana (haz.html): sigue el color, la entrada y la salida de la ficha.
 const haz = new BroadcastChannel("jarvis-haz");
 new MutationObserver(() => haz.postMessage(marco.hidden ? "" : marco.className)).observe(marco, { attributeFilter: ["class", "hidden"] });
 

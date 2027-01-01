@@ -6,14 +6,14 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/estilos.css">
 <style>
-  /* El haz que va de la figura, retirada en la esquina, al panel. Su ventana está detrás de las dos y deja pasar los clics.
+  /* El haz que va de la figura al panel. Su ventana está detrás de las dos y deja pasar los clics.
      El panel le pasa sus clases: de ellas salen el color, la entrada y la salida. */
   :root { color-scheme: normal; } /* con el modo oscuro, el navegador puede pintar un fondo opaco */
   body { display: block; overflow: hidden; background: transparent; }
   #haz { --tono: var(--luz); position: fixed; inset: 0; background: var(--tono); }
   .pide #haz { --tono: var(--aviso); }
   .peligro #haz { --tono: #ff7a6b; }
-  body:not(.lejos) #haz { display: none; }
+  body:not(.cerca, .lejos) #haz { display: none; }
   .entra #haz { animation: crecer .25s ease-out both; }
   .sale #haz { animation: crecer .28s ease-in reverse both; }
   @keyframes crecer { from { transform: scale(0); } }

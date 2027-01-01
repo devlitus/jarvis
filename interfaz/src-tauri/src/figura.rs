@@ -5,8 +5,8 @@
 //! No se dibuja ningún fondo: el negro es el del propio escritorio, así que no hay nada que pueda tapar un programa.
 //!
 //! La figura está en el centro mientras su sitio esté libre. Si lo ocupa una ventana (a pantalla completa, maximizada o
-//! simplemente ahí), se retira a la esquina en pequeño, para no tapar lo que el usuario esté haciendo. Desde allí proyecta el
-//! panel cerca del centro de la pantalla.
+//! simplemente ahí), se retira a la esquina en pequeño, para no tapar lo que el usuario esté haciendo. Desde el centro proyecta
+//! el panel a su izquierda; desde la esquina, cerca del centro de la pantalla.
 //!
 //! Con la interfaz ampliada abierta, la figura se oculta: ya se ve en ella, y en la esquina taparía el botón «Enviar». El panel
 //! sigue saliendo, porque es el único sitio con botones para los permisos y la ampliada puede estar detrás de otro programa.
@@ -35,10 +35,11 @@ const LIENZO_PEQUENO: i32 = 168;
 /// Parte del lienzo que de verdad se ve, hasta el aro: es la que debe estar libre.
 const VISIBLE: i32 = 308;
 const MARGEN: i32 = 12;
-/// Radio del aro en la esquina: el haz empieza en él.
+/// Radio del aro, en el centro y en la esquina: el haz empieza en él.
+const ARO: i32 = VISIBLE / 2;
 const ARO_PEQUENO: i32 = 70;
-/// Franja vacía que el panel reserva encima de la ficha. El mismo valor está en panel.html.
-const FRANJA: i32 = 30;
+/// Del aro al panel, con la figura en el centro: el tramo de haz que queda a la vista.
+const SEPARACION: i32 = 130;
 /// Dónde se proyecta la ficha desde la esquina: 0 es el centro de la pantalla y 1, el de la figura.
 const ALCANCE: f64 = 0.2;
 const VIGILANCIA: Duration = Duration::from_millis(300);
@@ -67,8 +68,8 @@ struct Medidas {
     centro: Zona,
 }
 
-/// Dónde van la figura y el panel en esta pantalla. En el centro, el panel va debajo de la figura o, si no cabe, a su derecha;
-/// en la esquina, encima. «texto» es la ampliación del texto: agranda el panel y el pie, no la figura.
+/// Dónde van la figura y el panel en esta pantalla. En el centro, el panel va a la izquierda de la figura, porque el primer
+/// programa que se abre ocupa la derecha; en la esquina, encima. «texto» es la ampliación del texto: agranda el panel y el pie, no la figura.
 fn medir(area: Zona, escala: f64, texto: f64, retirada: bool, panel: i32) -> Medidas {
     let px = |v: i32| (f64::from(v) * escala).round() as i32;
     let con_texto = |v: i32| (f64::from(v) * escala * texto).round() as i32;
@@ -83,35 +84,40 @@ fn medir(area: Zona, escala: f64, texto: f64, retirada: bool, panel: i32) -> Med
         (figura, Zona { x: area.x + area.ancho - margen - ancho, y: figura.y - alto, ancho, alto })
     } else {
         let figura = Zona { x: medio_x - px(LIENZO) / 2, y: medio_y - px(LIENZO) / 2, ancho: px(LIENZO), alto: px(LIENZO) + con_texto(PIE) };
-        let debajo = figura.y + figura.alto;
-        if panel <= area.y + area.alto - debajo - margen {
-            (figura, Zona { x: medio_x - ancho / 2, y: debajo, ancho, alto: panel })
-        } else {
-            let alto = panel.min(area.alto - margen * 2);
-            let x = (figura.x + figura.ancho).min(area.x + area.ancho - margen - ancho);
-            (figura, Zona { x, y: (medio_y - alto / 2).max(area.y + margen), ancho, alto })
-        }
+        let alto = panel.min(area.alto - margen * 2);
+        let ancho = ancho.min(figura.x - area.x - margen);
+        let x = (medio_x - px(ARO + SEPARACION) - ancho).max(area.x + margen);
+        (figura, Zona { x, y: medio_y - alto / 2, ancho, alto })
     };
     Medidas { figura, panel, centro }
 }
 
-/// La proyección desde la esquina: dónde queda el panel, qué zona ocupa el haz y, dentro de ella, el centro de la figura, el radio
-/// de su aro y las dos esquinas de la ficha entre las que se abre la luz.
-fn proyectar(area: Zona, escala: f64, texto: f64, figura: Zona, panel: Zona, pedido: i32) -> (Zona, Zona, [i32; 7]) {
+/// El centro de la figura. Debajo del lienzo, que es cuadrado, va el pie.
+fn foco(figura: Zona) -> (i32, i32) {
+    (figura.x + figura.ancho / 2, figura.y + figura.ancho / 2)
+}
+
+/// Dónde queda el panel al proyectarlo desde la esquina.
+fn alejar(area: Zona, escala: f64, figura: Zona, panel: Zona, pedido: i32) -> Zona {
     let margen = (f64::from(MARGEN) * escala).round() as i32;
-    let franja = (f64::from(FRANJA) * escala * texto).round() as i32;
-    let (x, y) = (figura.x + figura.ancho / 2, figura.y + figura.ancho / 2); // debajo del lienzo, que es cuadrado, va el pie
+    let (x, y) = foco(figura);
     let hacia = |medio: i32, fin: i32| medio + (f64::from(fin - medio) * ALCANCE).round() as i32;
     let alto = pedido.min(area.alto - margen * 2);
     let izquierda = (hacia(area.x + area.ancho / 2, x) - panel.ancho / 2).min(figura.x - panel.ancho).max(area.x + margen);
     let arriba = (hacia(area.y + area.alto / 2, y) - alto / 2).clamp(area.y + margen, area.y + area.alto - margen - alto);
-    let panel = Zona { x: izquierda, y: arriba, ancho: panel.ancho, alto };
-    let (derecha, abajo, ficha) = (panel.x + panel.ancho, panel.y + panel.alto, panel.y + franja);
-    let haz = Zona { x: panel.x, y: ficha, ancho: x - panel.x, alto: y.max(abajo) - ficha };
-    // Una ficha muy alta llega más abajo que la figura: entonces la luz se abre hasta su borde derecho.
+    Zona { x: izquierda, y: arriba, ancho: panel.ancho, alto }
+}
+
+/// El haz hasta un panel que está a la izquierda de la figura: qué zona ocupa y, dentro de ella, el centro de la figura, el radio de
+/// su aro y las dos esquinas del panel entre las que se abre la luz.
+fn iluminar(escala: f64, figura: Zona, panel: Zona, aro: i32) -> (Zona, [i32; 7]) {
+    let (x, y) = foco(figura);
+    let (derecha, abajo) = (panel.x + panel.ancho, panel.y + panel.alto);
+    let haz = Zona { x: panel.x, y: panel.y, ancho: x - panel.x, alto: y.max(abajo) - panel.y };
+    // Si el panel queda por encima de la figura, la luz abarca también su borde inferior; si está al lado, solo el derecho.
     let otra = if abajo <= y { panel.x } else { derecha };
-    let radio = (f64::from(ARO_PEQUENO) * escala).round() as i32;
-    (panel, haz, [x - haz.x, y - haz.y, radio, derecha - haz.x, 0, otra - haz.x, abajo - haz.y])
+    let radio = (f64::from(aro) * escala).round() as i32;
+    (haz, [x - haz.x, y - haz.y, radio, derecha - haz.x, 0, otra - haz.x, abajo - haz.y])
 }
 
 fn poner(ventana: &WebviewWindow, z: Zona) {
@@ -136,12 +142,14 @@ fn colocar(app: &AppHandle) {
     let texto = escala_texto();
     let mut medidas = medir(area, escala, texto, retirada, alto);
     // Sin figura a la vista, no hay de dónde salga el haz.
-    let (mut lado, mut x) = if ampliada { ("", 0) } else { haz(&medidas) };
+    let (lado, aro) = if ampliada { ("", 0) } else if retirada { ("lejos", ARO_PEQUENO) } else { ("cerca", ARO) };
+    if lado == "lejos" {
+        medidas.panel = alejar(area, escala, medidas.figura, medidas.panel, alto);
+    }
     // El haz se coloca primero: cada ventana queda encima de la anterior.
     if let Some(ventana) = app.get_webview_window("haz") {
-        if retirada && !ampliada && alto > 0 {
-            let (panel, zona, puntos) = proyectar(area, escala, texto, medidas.figura, medidas.panel, alto);
-            (medidas.panel, lado, x) = (panel, "lejos", 0);
+        if !ampliada && alto > 0 {
+            let (zona, puntos) = iluminar(escala, medidas.figura, medidas.panel, aro);
             let _ = ventana.eval(format!("window.situar?.(...{puntos:?})"));
             poner(&ventana, zona);
         } else {
@@ -153,17 +161,11 @@ fn colocar(app: &AppHandle) {
     }
     let Some(panel) = app.get_webview_window("panel") else { return };
     if alto > 0 {
-        let _ = panel.eval(format!("window.situar?.('{lado}', {x})"));
+        let _ = panel.eval(format!("window.situar?.('{lado}')"));
         poner(&panel, medidas.panel);
     } else {
         ocultar(&panel);
     }
-}
-
-/// De dónde sale el haz corto, el que dibuja el propio panel cuando la figura está encima: a qué distancia de su borde izquierdo
-/// tiene ella el centro. Al lado no hay haz.
-fn haz(m: &Medidas) -> (&'static str, i32) {
-    if m.panel.y >= m.figura.y + m.figura.alto { ("arriba", m.figura.x + m.figura.ancho / 2 - m.panel.x) } else { ("", 0) }
 }
 
 /// La interfaz ampliada está abierta y sin minimizar, aunque la tape otro programa.
@@ -253,42 +255,45 @@ mod pruebas {
     const ULTRA: Zona = Zona { x: 0, y: 0, ancho: 3440, alto: 1392 };
 
     #[test]
-    fn en_el_centro_el_panel_queda_debajo() {
+    fn en_el_centro_el_panel_queda_a_la_izquierda() {
         let m = medir(ULTRA, 1.0, 1.0, false, 300);
-        assert_eq!(m.figura.x + m.figura.ancho / 2, 1720);
-        assert_eq!((m.panel.y, m.panel.alto), (m.figura.y + m.figura.alto, 300));
+        assert_eq!(foco(m.figura), (1720, 696));
+        assert_eq!((m.panel.x + m.panel.ancho, m.panel.y, m.panel.alto), (1720 - ARO - SEPARACION, 546, 300));
         assert!(m.panel.ancho <= COLUMNA);
     }
 
     #[test]
-    fn un_panel_alto_va_al_lado_y_cabe() {
+    fn un_panel_alto_cabe() {
         let m = medir(ULTRA, 1.0, 1.43, false, 5000);
         assert!(!m.panel.toca(&m.figura) && m.panel.y >= 0 && m.panel.y + m.panel.alto <= ULTRA.alto);
         assert_eq!(m.figura.ancho, LIENZO); // la ampliación del texto no cambia la figura
     }
 
     #[test]
-    fn el_haz_sale_de_la_figura() {
-        let centro = medir(ULTRA, 1.0, 1.0, false, 300);
-        assert_eq!(haz(&centro), ("arriba", centro.panel.ancho / 2));
-        assert_eq!(haz(&medir(ULTRA, 1.0, 1.0, false, 5000)).0, "");
+    fn desde_el_centro_el_haz_se_abre_hasta_el_borde_del_panel() {
+        let m = medir(ULTRA, 1.0, 1.0, false, 300);
+        let (haz, [x, y, radio, ax, ay, bx, by]) = iluminar(1.0, m.figura, m.panel, ARO);
+        assert_eq!((haz.x + x, haz.y + y, radio), (1720, 696, ARO));
+        assert_eq!((ax, ay, bx, by), (m.panel.ancho, 0, m.panel.ancho, 300));
     }
 
     #[test]
     fn desde_la_esquina_se_proyecta_cerca_del_centro() {
         let m = medir(ULTRA, 1.0, 1.0, true, 300);
-        let (panel, haz, [x, y, _, ax, ay, bx, by]) = proyectar(ULTRA, 1.0, 1.0, m.figura, m.panel, 300);
+        let panel = alejar(ULTRA, 1.0, m.figura, m.panel, 300);
+        let (haz, [x, y, _, ax, ay, bx, by]) = iluminar(1.0, m.figura, panel, ARO_PEQUENO);
         assert!((1720..2100).contains(&(panel.x + panel.ancho / 2)) && !panel.toca(&m.figura));
         assert_eq!((haz.x + x, haz.y + y), (3440 - LIENZO_PEQUENO / 2, m.figura.y + LIENZO_PEQUENO / 2));
-        assert_eq!((ax, ay, bx, by), (panel.ancho, 0, 0, panel.alto - FRANJA)); // de la esquina superior derecha a la inferior izquierda
+        assert_eq!((ax, ay, bx, by), (panel.ancho, 0, 0, panel.alto)); // de la esquina superior derecha a la inferior izquierda
     }
 
     #[test]
     fn la_proyeccion_cabe_en_cualquier_pantalla() {
         for (area, escala, texto) in [(ULTRA, 1.5, 2.25), (Zona { x: 0, y: 0, ancho: 1280, alto: 680 }, 1.0, 1.0), (Zona { x: 0, y: 40, ancho: 1920, alto: 1040 }, 1.25, 1.43)] {
-            for alto in [200, 5000] {
-                let m = medir(area, escala, texto, true, alto);
-                let (p, haz, puntos) = proyectar(area, escala, texto, m.figura, m.panel, alto);
+            for (alto, retirada) in [(200, true), (5000, true), (200, false), (5000, false)] {
+                let m = medir(area, escala, texto, retirada, alto);
+                let p = if retirada { alejar(area, escala, m.figura, m.panel, alto) } else { m.panel };
+                let (haz, puntos) = iluminar(escala, m.figura, p, if retirada { ARO_PEQUENO } else { ARO });
                 assert!(p.x >= area.x && p.y >= area.y && p.y + p.alto <= area.y + area.alto && !p.toca(&m.figura));
                 assert!(haz.x + haz.ancho <= area.x + area.ancho && haz.y + haz.alto <= area.y + area.alto && puntos.iter().all(|v| *v >= 0));
             }
