@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Con este título, la aplicación de escritorio muestra la ventana, que normalmente está oculta. -->
+<title>Jarvis: preparación</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/estilos.css">
+</head>
+<body class="preparacion">
+<main>
+  <h1>Jarvis</h1>
+  <p class="frase" id="frase" role="status"></p>
+  <ul class="piezas" id="pasos"></ul>
+  <p class="nota" id="nota"></p>
+  <div class="mandos">
+    <button id="sesion" hidden>Iniciar sesión en Claude</button>
+    <button id="reintentar" hidden>Reintentar</button>
+  </div>
+</main>
+<script type="module" src="/preparacion.ts"></script>
+</body>
+</html>

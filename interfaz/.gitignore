@@ -3,5 +3,7 @@ oido/.venv/
 __pycache__/
 src-tauri/target/
 src-tauri/gen/
+instalador/descargas/
 jarvis.log
+jarvis-*.log
 comfyui/

@@ -6,7 +6,8 @@
     "start": "node servidor.ts",
     "comprobar": "tsc",
     "ventana": "tauri dev --no-watch",
-    "compilar": "tauri build --no-bundle"
+    "compilar": "tauri build --no-bundle",
+    "instalador": "node instalador/empaquetar.ts"
   },
   "engines": {
     "node": ">=24"

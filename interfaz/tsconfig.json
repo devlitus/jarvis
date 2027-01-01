@@ -10,5 +10,5 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["servidor.ts", "web/*.ts"]
+  "include": ["servidor.ts", "web/*.ts", "instalador/*.ts"]
 }
