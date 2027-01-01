@@ -913,6 +913,7 @@ const WEB: Record<string, [string, string]> = {
   "/puente.ts": ["puente.ts", "text/javascript"],
   "/cambio.ts": ["cambio.ts", "text/javascript"],
   "/archivos.ts": ["archivos.ts", "text/javascript"],
+  "/anillo.ts": ["anillo.ts", "text/javascript"],
   "/escena.ts": ["escena.ts", "text/javascript"],
   "/microfono.ts": ["microfono.ts", "text/javascript"],
   "/respuesta.ts": ["respuesta.ts", "text/javascript"],

@@ -4,8 +4,8 @@
  * La principal dicta, escucha y decide aunque esté oculta; las otras solo muestran su estado y le pasan los clics.
  * Es un canal del propio navegador: no sale del equipo y solo lo ven las páginas de Jarvis.
  */
+import type { Estado } from "./anillo.ts";
 import type { Permiso } from "./cambio.ts";
-import type { Estado } from "./escena.ts";
 
 /** Ventana de 5 horas de Claude; sin dato, no se muestra. */
 export type Uso = { porcentaje: number; hora: string } | null;

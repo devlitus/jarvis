@@ -1,6 +1,7 @@
+import type { Estado } from "./anillo.ts";
 import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
-import { animar, escena, type Estado } from "./escena.ts";
+import { animar, escena } from "./escena.ts";
 import { devolver, listo, preparar, tomar } from "./microfono.ts";
 import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, type Uso } from "./puente.ts";
 import { interpretar } from "./respuesta.ts";
@@ -46,7 +47,6 @@ function anotar(clase: "yo" | "jarvis" | "aviso", texto: string) {
   const p = document.createElement("p");
   p.className = clase;
   p.textContent = texto;
-  if (clase !== "aviso") escena.palabras += texto.split(/\s+/).length;
   $("mensajes").append(p);
   const todos = [...$("mensajes").children] as HTMLElement[];
   todos.forEach((x, i) => x.style.setProperty("--n", String(todos.length - 1 - i)));
@@ -84,6 +84,7 @@ let publicado = false;
 function publicar() {
   if (publicado) return;
   publicado = true;
+  escena.uso = uso?.porcentaje ?? 0;
   queueMicrotask(() => { publicado = false; decir({ tipo: "vista", vista: { estado: escena.estado, uso, ficha: ficha() } }); });
 }
 /** Muestra un aviso en el panel; si es breve, se retira solo. */
