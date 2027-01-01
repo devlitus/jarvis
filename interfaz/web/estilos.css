@@ -42,6 +42,8 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .piezas .error::before { background: var(--aviso); border-color: var(--aviso); }
 .piezas span { display: block; font: 13px/1.4 var(--lectura); color: var(--suave); overflow-wrap: anywhere; }
 .piezas .error span { color: var(--aviso); }
+.piezas .uso.ambar { color: #ffd08a; }
+.piezas .uso.rojo { color: #ff9a90; }
 .piezas button { margin-top: 6px; padding: 5px 14px; border: 1px solid var(--linea); border-radius: 16px; background: none; font: 13px/1.4 var(--lectura); }
 .piezas button:hover:not(:disabled) { background: var(--velo); }
 .piezas button:disabled { opacity: .6; cursor: default; }

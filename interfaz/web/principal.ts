@@ -2,7 +2,7 @@ import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animar, escena, type Estado } from "./escena.ts";
 import { devolver, listo, preparar, tomar } from "./microfono.ts";
-import { decir, oir, type Ficha, type ParaLaPrincipal, type Uso } from "./puente.ts";
+import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, type Uso } from "./puente.ts";
 import { interpretar } from "./respuesta.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -126,6 +126,12 @@ function pintarPiezas() {
     li.textContent = NOMBRES[k];
     detalle.textContent = piezas[k].detalle;
     li.append(detalle);
+    if (k === "claude" && piezas[k].situacion === "lista" && uso) {
+      const consumo = document.createElement("span");
+      consumo.className = `uso ${nivelDeUso(uso.porcentaje)}`;
+      consumo.textContent = `Ventana de 5 horas: ${uso.porcentaje}\u00a0%${uso.hora && `, ${renovacion(uso.hora)}${uso.hora}`}`;
+      li.append(consumo);
+    }
     if (k === "claude" && sesion.falta) {
       const boton = Object.assign(document.createElement("button"), { textContent: sesion.entrando ? "Termine en el navegador" : "Iniciar sesión", disabled: sesion.entrando, onclick: entrar });
       li.append(boton);
@@ -246,17 +252,17 @@ eventos.onmessage = m => {
   if (e.tipo === "inicio") {
     Object.assign(piezas, e.piezas);
     sesion = e.sesion ?? sesion;
+    uso = e.uso ?? null;
     pintarPiezas();
     mostrarAjustes(e.ajustes);
     mostrarCarpeta(e.carpeta);
-    uso = e.uso ?? null;
     permisos.splice(0, Infinity, ...e.permisos);
     if (permisos.length) { esperando = true; mostrarPermiso(); }
     else if (escena.estado === "permiso") poner("reposo", "A la espera");
     publicar();
     entregar();
   }
-  if (e.tipo === "uso") { uso = e.uso; publicar(); }
+  if (e.tipo === "uso") { uso = e.uso; pintarPiezas(); publicar(); }
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }

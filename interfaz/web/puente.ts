@@ -9,6 +9,9 @@ import type { Estado } from "./escena.ts";
 
 /** Ventana de 5 horas de Claude; sin dato, no hay aro. */
 export type Uso = { porcentaje: number; hora: string } | null;
+export const nivelDeUso = (porcentaje: number) => porcentaje >= 90 ? "rojo" : porcentaje >= 75 ? "ambar" : "";
+/** Lo que precede a la hora de renovación. */
+export const renovacion = (hora: string) => `se renueva a ${hora.startsWith("1:") ? "la" : "las"} `;
 export type Ficha =
   | { clase: "permiso"; permiso: Permiso; nota: string }
   | { clase: "aviso"; titulo: string; texto: string }

@@ -5,7 +5,7 @@
  * y comparte la tarjeta gráfica con ComfyUI y Blender. Solo muestra lo que dice la página principal (puente.ts).
  */
 import type { Estado } from "./escena.ts";
-import { decir, oir, type DeLaPrincipal, type Uso } from "./puente.ts";
+import { decir, nivelDeUso, oir, renovacion, type DeLaPrincipal, type Uso } from "./puente.ts";
 
 const TRAMOS = 10800; // la mitad que en la ventana: a este tamaño no se distingue
 const FPS: Record<Estado, number> = { reposo: 12, escuchando: 30, pensando: 24, hablando: 30, permiso: 12 };
@@ -245,10 +245,11 @@ function mostrarUso(uso: Uso) {
   const clases = document.body.classList;
   clases.toggle("con-uso", Boolean(uso)); // sin dato no hay aro: no se inventa una cifra
   if (!uso) return;
-  clases.toggle("ambar", uso.porcentaje >= 75 && uso.porcentaje < 90);
-  clases.toggle("rojo", uso.porcentaje >= 90);
+  const nivel = nivelDeUso(uso.porcentaje);
+  clases.toggle("ambar", nivel === "ambar");
+  clases.toggle("rojo", nivel === "rojo");
   document.getElementById("lleno")!.style.strokeDashoffset = String(100 - uso.porcentaje);
-  const largo = Object.assign(document.createElement("span"), { className: "largo", textContent: `se renueva a ${uso.hora.startsWith("1:") ? "la" : "las"} ` });
+  const largo = Object.assign(document.createElement("span"), { className: "largo", textContent: renovacion(uso.hora) });
   document.getElementById("uso")!.replaceChildren(`${uso.porcentaje} %`, ...uso.hora ? [" · ", largo, uso.hora] : []);
   ajustarTexto();
 }
