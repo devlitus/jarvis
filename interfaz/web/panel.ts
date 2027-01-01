@@ -3,7 +3,8 @@
  *
  * La ventana que lo contiene no acepta órdenes de la página: lee en el título la altura que necesita («panel 240»; 0 la
  * oculta) y si hay que abrir la conversación. Al colocarla, llama a «situar» con el sitio en el que ha quedado la figura y el
- * margen que la ventana tiene a cada lado de la ficha.
+ * margen que la ventana tiene a cada lado de la ficha. Antes de mostrarla u ocultarla llama a «aLaVista», para que «Permitir»
+ * no reaparezca habilitado bajo un clic que iba a otro programa.
  *
  * La ficha es la cara de una placa inclinada (placa.ts). El haz está en otra ventana (haz.html): en cada fotograma recibe de
  * aquí el color y las cuatro esquinas traseras ya proyectadas.
@@ -23,6 +24,7 @@ let natural = 0, factor = 1; // alto que querría la ficha y cuánto se inclina 
 let cuadro = 0, dibujado = 0;
 let ficha: Ficha | undefined, anterior = "", reloj = 0, salida = 0;
 let porEntrar = false; // la ficha acaba de aparecer y su ventana todavía no está colocada
+let visible = true; // la ventana; lo contradice la aplicación de escritorio cuando la oculta
 
 // El canto: una pila de siluetas por detrás de la ficha, y una marca en cada esquina trasera.
 for (let i = 0; i < CANTO / 2; i++) {
@@ -100,7 +102,22 @@ function situar(donde: Sitio, lado: number) {
   if (cambia && ficha) medir(); // otro giro u otro ancho: otros márgenes
   else animar();
 }
-Object.assign(window, { situar });
+/**
+ * Deshabilita «Permitir» y, con la ventana a la vista, lo habilita pasada una pausa: un clic destinado a otra cosa podría
+ * aprobar lo que no se ha leído. Oculta, se queda deshabilitado, así nunca aparece ya dispuesto.
+ */
+function pausar() {
+  const si = $<HTMLButtonElement>("si");
+  clearTimeout(reloj);
+  si.disabled = true;
+  if (visible && ficha && !contenidoDe(ficha).entrando) reloj = window.setTimeout(() => { si.disabled = false; }, PAUSA_MS);
+}
+/** La llama la aplicación de escritorio antes de mostrar la ventana o de ocultarla. */
+function aLaVista(si: boolean) {
+  visible = si;
+  pausar();
+}
+Object.assign(window, { situar, aLaVista });
 
 function mostrar(nueva: Ficha | undefined) {
   const huella = JSON.stringify(nueva ?? "");
@@ -129,8 +146,7 @@ function mostrar(nueva: Ficha | undefined) {
   $("si").hidden = !c.si;
   $("si").textContent = c.si;
   $("no").textContent = c.no;
-  $<HTMLButtonElement>("si").disabled = true;
-  if (!c.entrando) reloj = window.setTimeout(() => { $<HTMLButtonElement>("si").disabled = false; }, PAUSA_MS);
+  pausar();
   medir();
 }
 function pulsar(si: boolean) {

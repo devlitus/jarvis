@@ -59,6 +59,8 @@ struct Sitio {
     delante: bool,
     /// Altura que pide el panel, en píxeles de la pantalla. Cero: no hay nada que mostrar.
     panel: i32,
+    /// La ventana del panel está a la vista.
+    a_la_vista: bool,
 }
 #[derive(Default)]
 pub struct Estado(Mutex<Sitio>);
@@ -176,7 +178,14 @@ fn colocar(app: &AppHandle) {
     if alto > 0 {
         let _ = panel.eval(format!("window.situar?.('{lado}', {holgura})"));
     }
-    if panel_a_la_vista(alto, ampliada, delante) {
+    let visible = panel_a_la_vista(alto, ampliada, delante);
+    let estaba = std::mem::replace(&mut app.state::<Estado>().sitio().a_la_vista, visible);
+    // Antes de mostrarlo, «Permitir» vuelve a esperar su pausa. Oculto se repite siempre: la página puede no haber cargado a la
+    // primera, y así nunca lo habilita sin que se vea.
+    if !visible || !estaba {
+        let _ = panel.eval(format!("window.aLaVista?.({visible})"));
+    }
+    if visible {
         poner(&panel, medidas.panel);
     } else {
         ocultar(&panel);
@@ -267,7 +276,10 @@ pub fn crear(app: &AppHandle, direccion: &str) -> Result<(), Box<dyn std::error:
                     let mut sitio = estado.sitio();
                     (sitio.retirada, sitio.ampliada, sitio.delante) = (ocupado, ampliada, delante);
                 }
-                colocar(&app);
+                // En el hilo principal, como al cambiar la altura del panel: dos colocaciones a la vez podrían cruzar el aviso a
+                // la página con la orden de mostrarlo.
+                let otra = app.clone();
+                let _ = app.run_on_main_thread(move || colocar(&otra));
                 if ampliada != ampliada_antes && let Some(figura) = app.get_webview_window("figura") {
                     let _ = figura.eval(format!("window.mostrada?.({})", !ampliada)); // oculta, no se dibuja
                 }
