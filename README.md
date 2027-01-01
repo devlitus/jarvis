@@ -53,6 +53,13 @@ El modelo es [`Qwen/Qwen3-TTS-12Hz-0.6B-Base`](https://huggingface.co/Qwen/Qwen3
 voz/.venv/Scripts/hf.exe download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir voz/modelo
 ```
 
+Si el repositorio está en un disco lento, `voz/modelo` y `voz/rapido/.venv` (unos 7 GB) pueden guardarse en un SSD. Cópielos allí, aparte los originales y deje en su lugar un enlace de carpeta, sin cambiar nada más:
+
+```powershell
+New-Item -ItemType Junction -Path voz/modelo -Target "$HOME/.jarvis/voz/modelo"
+New-Item -ItemType Junction -Path voz/rapido/.venv -Target "$HOME/.jarvis/voz/entorno"
+```
+
 ### 3. Voz de referencia
 
 El modelo imita la voz de una grabación, que no se incluye en el repositorio. Guarde una propia, o una que tenga permiso para usar, en `voz/ref/referencia.mp3`.
