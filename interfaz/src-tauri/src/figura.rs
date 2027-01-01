@@ -34,14 +34,14 @@ use crate::{
 /// lo que dejan libre los programas colocados a los lados.
 const LIENZO: i32 = 436;
 const PIE: i32 = 24;
-/// Lo mismo, retirada en la esquina.
-const LIENZO_PEQUENO: i32 = 168;
+/// Lo mismo, retirada en la esquina: la figura mide 220 píxeles, lo bastante para distinguirla de reojo.
+const LIENZO_PEQUENO: i32 = 308;
 /// Parte del lienzo que debe estar libre: la figura y lo más intenso de su resplandor.
 const VISIBLE: i32 = 369;
 const MARGEN: i32 = 12;
 /// Radio de la figura, en el centro y en la esquina: el haz empieza en su borde.
 const RADIO: i32 = 141;
-const RADIO_PEQUENO: i32 = 55;
+const RADIO_PEQUENO: i32 = 101;
 /// De la figura al panel, con ella en el centro: el tramo de haz que queda a la vista.
 const SEPARACION: i32 = 166;
 /// Margen de la ventana del panel a cada lado de la ficha, para que quepa la placa inclinada (web/placa.ts). Bloquea los clics.
