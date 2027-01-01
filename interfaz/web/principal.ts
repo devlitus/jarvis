@@ -41,7 +41,6 @@ function poner(estado: Estado, rotulo: string, frase = "", oida = false) {
   rotular(rotulo);
   $("frase").textContent = frase;
   $("frase").classList.toggle("oida", oida);
-  $<HTMLButtonElement>("callar").disabled = estado !== "hablando" && estado !== "pensando";
   publicar();
 }
 function anotar(clase: "yo" | "jarvis" | "aviso", texto: string) {
@@ -617,24 +616,15 @@ $("carpetas").onchange = async () => {
   avisar(`No he cambiado de carpeta. ${r ? (await r.json()).error : "¿Sigue en marcha el servidor de la interfaz?"}`);
 };
 
-$("callar").onclick = () => callar();
-$("hablar").onpointerdown = e => {
-  if (e.button !== 0) return;
-  $("hablar").setPointerCapture(e.pointerId);
-  escuchar();
-};
-$("hablar").onpointerup = $("hablar").onpointercancel = soltar;
 addEventListener("keydown", e => {
   if (e.key === "Escape") { if (permisos.length) decidir(false); else callar(); return; }
   const destino = e.target as HTMLElement;
-  if (e.code !== "Space" || (destino.closest("input, button, select") && destino !== $("hablar"))) return;
+  if (e.code !== "Space" || destino.closest("input, button, select")) return;
   e.preventDefault();
   if (!e.repeat) escuchar();
 });
 addEventListener("keyup", e => {
-  if (e.code !== "Space") return;
-  if (e.target === $("hablar")) e.preventDefault();
-  soltar();
+  if (e.code === "Space") soltar();
 });
 addEventListener("blur", () => { if (!grabacion?.global) soltar(); });
 $("texto").oninput = () => { if (porRevisar) publicar(); };

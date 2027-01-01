@@ -237,7 +237,7 @@ En la aplicación de escritorio también se cambia de palabra: «vamos al proyec
 
 En cualquier carpeta, cuando la conversación ocupa el 30 % de la ventana de contexto (lo que el modelo puede tener presente a la vez), Jarvis pasa solo a una sesión nueva. Al acabar la respuesta, y sin subagentes ni comandos en marcha, escribe un resumen de lo hecho, lo decidido y lo pendiente, con el que empieza la siguiente, y avisa en una frase.
 
-- Lo que diga mientras tanto se envía ya en la sesión nueva. «Callar» o Esc cancela el cambio, que se vuelve a intentar tras la próxima respuesta; también si falla el resumen.
+- Lo que diga mientras tanto se envía ya en la sesión nueva. Esc cancela el cambio, que se vuelve a intentar tras la próxima respuesta; también si falla el resumen.
 - El resumen no lo recoge todo: la conversación íntegra sigue en la [memoria](#memoria).
 - `JARVIS_LIMITE_CONTEXTO` cambia el tanto por ciento.
 
@@ -331,7 +331,7 @@ Jarvis coordina y puede encargar trabajo a subagentes (ayudantes que resuelven u
 
 En un repositorio, un encargo que modifique archivos puede hacerse en un worktree (una copia de trabajo con su propia rama, en `.claude\worktrees`), para que varios agentes no se pisen. La copia parte del último commit local, sin lo que esté sin confirmar, y el agente deja ahí su commit. En otro repositorio de la zona de trabajo, la copia la crea antes Jarvis con `git worktree add`. Editar dentro de la copia sigue las reglas del proyecto; incorporar la rama o quitar la copia se pregunta siempre.
 
-Dictar o escribir no los interrumpe; el mensaje espera a que Jarvis termine la frase en curso. «Callar» o Esc mientras Jarvis responde los cancela.
+Dictar o escribir no los interrumpe; el mensaje espera a que Jarvis termine la frase en curso. Esc mientras Jarvis responde los cancela.
 
 ### Qué se lee
 

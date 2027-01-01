@@ -67,9 +67,6 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .mandos button { min-width: 112px; padding: 10px 22px; border-radius: 23px; border: 1px solid var(--linea); background: rgba(4, 16, 26, .6); touch-action: none; user-select: none; transition: background .2s, box-shadow .2s; }
 .mandos button:hover:not(:disabled) { background: var(--velo); }
 .mandos button:disabled { opacity: .45; cursor: default; }
-#hablar { border-color: var(--luz); box-shadow: 0 0 22px rgba(100, 200, 255, .3), inset 0 0 16px rgba(100, 200, 255, .22); }
-.escuchando #hablar { background: var(--luz); color: #04121c; }
-.permiso #callar { display: none; }
 .permiso .frase { min-height: 0; overflow-wrap: anywhere; }
 .permiso .nucleo { flex: 1 1 0; }
 .cambio { width: min(100%, 860px); min-height: 0; margin-bottom: 14px; display: flex; flex-direction: column; }
@@ -134,7 +131,6 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app button.tecla:hover:not(:disabled), .app .mandos button.tecla:hover:not(:disabled) { filter: brightness(1.14); }
 .app button.tecla:active:not(:disabled), .app .mandos button.tecla:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 0 1px rgba(255, 255, 255, .2), 0 1px #071c2a; }
 .app .mandos button.tecla:disabled { opacity: .45; }
-.escuchando .app .mandos button#hablar { background: #58f0b4; box-shadow: inset 0 1px #fff, 0 2px #1d8a63, 0 0 30px rgba(88, 240, 180, .55); transform: translateY(3px); }
 
 .app .piezas button { border: 0; border-radius: 0; background: linear-gradient(#1d4a66, #0d2a3d); box-shadow: inset 0 1px rgba(255, 255, 255, .35), 0 3px #071c2a; margin-bottom: 4px; }
 .app .piezas button:hover:not(:disabled) { filter: brightness(1.14); }
