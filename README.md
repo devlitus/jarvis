@@ -226,8 +226,11 @@ Los ajustes, los registros de la voz y lo que genera ComfyUI se guardan en `~/.j
 
 Es común a todas las carpetas y se guarda en `~/.jarvis/memoria`, sin cifrar, hasta que la borre:
 
-- `notas.md`: decisiones y pendientes. Jarvis las anota en el momento y las lee al empezar cada conversación.
+- `notas.md`: el índice, con lo que debe tener siempre presente y una línea por tema. Es lo único que lee al empezar cada conversación.
+- `temas/`: una nota por tema, con su estado y sus pendientes; lo terminado pasa a `resuelto.md`. Jarvis anota en el momento y abre solo las que necesita.
 - `conversaciones/`: cada conversación mantenida a través de Jarvis, íntegra. Solo las consulta cuando las notas no bastan. De los adjuntos se guarda el nombre, no una copia.
+
+Son archivos Markdown: puede abrirlos y corregirlos con cualquier editor.
 
 La memoria es solo local y no debe subirse a ningún repositorio: un `.gitignore` en `~/.jarvis` hace que Git la ignore, y Jarvis tiene prohibido añadirla con sus comandos.
 
@@ -241,7 +244,7 @@ Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de Powe
 
 - Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
 - Modificar los archivos de Jarvis que deciden estos permisos (`PROTEGIDOS`, en `interfaz/servidor.ts`).
-- Modificar la configuración (`.git`, `.claude`, `~/.jarvis/cuentas`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.jarvis/memoria/notas.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
+- Modificar la configuración (`.git`, `.claude`, `~/.jarvis/cuentas`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.jarvis/memoria/notas.md`, `~/.jarvis/memoria/temas/*.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
 - Ejecutar los comandos destructivos de la lista `DESTRUCTIVOS`, en `interfaz/servidor.ts`: borrar archivos, descartar cambios de Git, `push --force`…
 
 El resto de los comandos los revisa el modo automático de Claude Code. La lista no lo cubre todo: un script o una llamada a .NET que borre archivos puede ejecutarse sin preguntar.

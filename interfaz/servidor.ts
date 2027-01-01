@@ -171,6 +171,8 @@ function protegido(ruta: string) {
 function propio(ruta: string) {
   const real = cuentas.rutaReal(ruta);
   if ([join(DATOS, "voz", "MODO"), memoria.notas].some(a => relative(cuentas.rutaReal(a), real) === "")) return true;
+  // Y las .md sueltas de memoria/temas. «temas» no se resuelve: si es un enlace a otro sitio, se consulta.
+  if (/^[\p{L}\p{N}_-]+\.md$/iu.test(relative(join(cuentas.rutaReal(memoria.carpeta), "temas"), real))) return true;
   // Solo <proyecto>\memory\<nota>.md dentro de ~/.claude/projects, adonde llevan también las demás cuentas.
   return /^(?!\.\.|[a-z]:)[^\\/]+[\\/]memory[\\/][^\\/]+\.md$/i.test(relative(cuentas.rutaReal(join(homedir(), ".claude", "projects")), real));
 }
