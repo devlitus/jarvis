@@ -224,7 +224,7 @@ Si existe Claude Account Switcher, el conmutador de cuentas de Claude Desktop, J
 
 Jarvis puede trabajar en cualquier carpeta. Se elige arriba a la izquierda, recuerda las últimas y al cambiar empieza una conversación nueva. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
 
-En una carpeta muy amplia (un disco entero, la del usuario o las del sistema) pregunta antes de cada cambio de archivos. En una sin Git pregunta más, porque lo que se borre no se puede recuperar.
+En una carpeta muy amplia (un disco entero, la del usuario o las del sistema) pregunta antes de cada cambio de archivos, salvo en la [zona de trabajo](#zona-de-trabajo). En una sin Git pregunta más, porque lo que se borre no se puede recuperar.
 
 Los ajustes, los registros de la voz y lo que genera ComfyUI se guardan en `~/.jarvis`. Para usar otra ubicación, defina `JARVIS_DATOS`.
 
@@ -250,7 +250,7 @@ Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de Powe
 
 - Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
 - Modificar los archivos de Jarvis que deciden estos permisos (`PROTEGIDOS`, en `interfaz/servidor.ts`).
-- Modificar la configuración (`.git`, `.claude`, `~/.jarvis/cuentas`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.jarvis/memoria/notas.md`, `~/.jarvis/memoria/temas/*.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
+- Modificar la configuración (`.git`, `.claude`, `~/.jarvis/cuentas`…) o archivos de fuera del proyecto y de la [zona de trabajo](#zona-de-trabajo), salvo sus notas de memoria (`~/.jarvis/memoria/notas.md`, `~/.jarvis/memoria/temas/*.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
 - Ejecutar los comandos destructivos de la lista `DESTRUCTIVOS`, en `interfaz/servidor.ts`: borrar archivos, descartar cambios de Git, `push --force`…
 
 El resto de los comandos los revisa el modo automático de Claude Code. La lista no lo cubre todo: un script o una llamada a .NET que borre archivos puede ejecutarse sin preguntar.
@@ -260,11 +260,35 @@ Los demás archivos del programa de Jarvis (`interfaz/` y `voz/`) los modifica s
 Cuando pide permiso, el panel y la ventana muestran el cambio o la orden completa. Puede contestar con los botones del panel o de viva voz: lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
 
 - «Sí», «vale», «te doy permiso»: aprueba ese cambio.
-- «Sí a todo»: aprueba ese cambio y todos los siguientes, sea cual sea el archivo (también la configuración, lo que esté fuera del proyecto y los permisos de Jarvis), hasta que se cierre Jarvis o se cambie de carpeta. No incluye los comandos destructivos.
+- «Sí a todo»: aprueba ese cambio y todos los siguientes, sea cual sea el archivo (también la configuración, lo que esté fuera del proyecto y los permisos de Jarvis), hasta que se cierre Jarvis o se cambie de carpeta. No incluye los comandos destructivos ni `~/.jarvis/zona.json`.
 - «No», o «no, mejor…» seguido de lo que prefiera: rechaza el cambio y Claude recibe la indicación.
 - Los comandos destructivos exigen una frase explícita, como «permítelo» o «adelante»: un «sí» suelto no basta.
 
 La pregunta no interrumpe lo que Jarvis esté diciendo: suena al terminar. Si hay varias peticiones, pregunta de una en una. Si la respuesta no se entiende, vuelve a preguntar. Si no contesta, la petición sigue pendiente: mantenga Control derecha para responder cuando quiera.
+
+##### Zona de trabajo
+
+Por defecto, los cambios fuera de la carpeta abierta se consultan. Para que Jarvis trabaje también en otros proyectos sin cambiar de carpeta, cree `~/.jarvis/zona.json` y reinícielo:
+
+```json
+{ "raices": ["X:\\"], "excluidas": ["X:\\privado", "X:\\trabajo\\cliente"] }
+```
+
+- `raices`: discos locales o carpetas donde puede crear y editar archivos con las mismas reglas que en el proyecto abierto.
+- `excluidas`: carpetas de esas raíces donde se sigue consultando. Ponga `[]` si no hay ninguna.
+
+Las dos claves son obligatorias, con rutas absolutas y `\\` en lugar de `\`. Si el archivo falta o algo no es válido, no hay zona; el motivo queda en el registro.
+
+Dentro de la zona se consulta siempre:
+
+- La configuración: todo lo que tenga un tramo que empiece por punto (`.git`, `.claude`, `.env`…).
+- Reescribir o vaciar un archivo que no esté guardado en el Git de su propio repositorio. Antes de otras ediciones de un archivo así se guarda una copia en `~/.jarvis/copias`, dentro de `zona`.
+- Los archivos sueltos en la raíz de un disco, las carpetas del sistema, las de programas y las de datos y copias de Jarvis.
+- Lo que, a través de un enlace, quede fuera de la zona o en una carpeta excluida, los archivos con enlaces duros y las rutas de red.
+
+La exclusión se refiere a crear y editar: el modo automático de Claude Code puede leer archivos de una carpeta excluida sin preguntar, y los comandos de PowerShell siguen sus propias reglas. Al empezar cada conversación, las carpetas de la zona que no estén excluidas se añaden a las de trabajo de Claude Code.
+
+##### Dictado
 
 El dictado se transcribe en el propio equipo, con la tarjeta gráfica: unos 0,3 s por frase y 1,7 GB de VRAM en una RTX 4070. Necesita el entorno `voz/rapido/.venv`, del que toma las bibliotecas de CUDA. Si no puede usarla, recurre a la CPU con el modelo pequeño, más lento y menos preciso; para forzarlo, defina `JARVIS_OIDO=cpu`. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo y el esfuerzo se cambian con las variables `JARVIS_MODELO` (`claude-opus-5-6` por defecto) y `JARVIS_ESFUERZO` (`medium`).
 
@@ -290,7 +314,7 @@ Consultar, capturar, renderizar y generar con modelos locales no pide permiso. S
 
 Jarvis coordina y puede encargar trabajo a subagentes (ayudantes que resuelven un encargo aparte), en segundo plano, mientras se sigue conversando: `rapido` (Haiku, esfuerzo bajo), `tecnico` (Sonnet, medio) y `experto` (Opus, alto), definidos en `interfaz/agentes.ts`. La conversación anota cada encargo. El coordinador usa Opus 5.6 con esfuerzo medio (`JARVIS_MODELO` y `JARVIS_ESFUERZO`). Si un encargo usa un modelo superior al suyo, pide permiso. Los subagentes siguen las mismas reglas de permisos y consumen cuota de la suscripción.
 
-En un repositorio, un encargo que modifique archivos puede hacerse en un worktree (una copia de trabajo con su propia rama, en `.claude\worktrees`), para que varios agentes no se pisen. La copia parte del último commit local, sin lo que esté sin confirmar, y el agente deja ahí su commit. Editar dentro de la copia sigue las reglas del proyecto; incorporar la rama o quitar la copia se pregunta siempre.
+En un repositorio, un encargo que modifique archivos puede hacerse en un worktree (una copia de trabajo con su propia rama, en `.claude\worktrees`), para que varios agentes no se pisen. La copia parte del último commit local, sin lo que esté sin confirmar, y el agente deja ahí su commit. En otro repositorio de la zona de trabajo, la copia la crea antes Jarvis con `git worktree add`. Editar dentro de la copia sigue las reglas del proyecto; incorporar la rama o quitar la copia se pregunta siempre.
 
 Dictar o escribir no los interrumpe; el mensaje espera a que Jarvis termine la frase en curso. «Callar» o Esc mientras Jarvis responde los cancela.
 
@@ -337,6 +361,7 @@ interfaz/
   memoria.ts          Notas y conversaciones guardadas
   agentes.ts          Subagentes: modelo y esfuerzo de cada uno
   worktrees.ts        Copias de trabajo de Git para los subagentes
+  zona.ts             Zona de trabajo: dónde se edita sin preguntar, además de la carpeta abierta
   adjuntos.ts         Valida y guarda los archivos que se envían a Claude
   preparacion.ts      Localiza los programas y, instalado, descarga lo que falte
   modelos.ts          Modelos que se descargan, con su versión y su hash
