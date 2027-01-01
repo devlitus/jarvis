@@ -408,6 +408,7 @@ function atender(lista: { task_type: string; subagent_type?: string; description
   const agentes = lista.filter(t => t.task_type === "local_agent");
   enMarcha = lista.length;
   tareas = agentes.length;
+  emitir({ tipo: "agentes", numero: tareas }); // la figura enciende una luz por cada uno
   situar("agentes", tareas ? "cargando" : "lista", agentes.map(t => `${t.subagent_type}: ${t.description}`).join(" · ") || "Ninguno en marcha");
 }
 function arrancarClaude() {
@@ -592,7 +593,7 @@ function cerrarClaude() {
   autorizadas.clear();
   if (anterior?.pid && anterior.exitCode === null && anterior.signalCode === null) cerrado = new Promise(r => anterior.once("exit", r));
   anterior?.kill();
-  enMarcha = 0;
+  atender([]); // sus tareas se van con él: la página no debe seguir dándolas por en marcha
   situarClaude("cargando", "Se inicia con el primer mensaje");
 }
 function conversacionNueva() {
@@ -972,7 +973,7 @@ const servidor = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" });
       paginas.add(res);
       req.on("close", () => paginas.delete(res));
-      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
+      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
     }
     // Claude pregunta si hay un canal de avisos: no lo hay.
     if (ruta === "/mcp" && req.method !== "POST") return responder(res, 405, { error: "Solo admite POST" });

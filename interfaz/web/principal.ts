@@ -90,7 +90,7 @@ function publicar() {
     publicado = false;
     const actual = ficha();
     pintarAviso(actual);
-    decir({ tipo: "vista", vista: { estado: escena.estado, uso, ficha: actual } });
+    decir({ tipo: "vista", vista: { estado: escena.estado, uso, agentes: escena.agentes, ficha: actual } });
   });
 }
 
@@ -299,6 +299,7 @@ eventos.onmessage = m => {
     Object.assign(piezas, e.piezas);
     sesion = e.sesion ?? sesion;
     uso = e.uso ?? null;
+    escena.agentes = e.agentes ?? 0;
     pintarPiezas();
     mostrarAjustes(e.ajustes);
     mostrarCarpeta(e.carpeta);
@@ -309,6 +310,7 @@ eventos.onmessage = m => {
     entregar();
   }
   if (e.tipo === "uso") { uso = e.uso; pintarPiezas(); publicar(); }
+  if (e.tipo === "agentes") { escena.agentes = e.numero; publicar(); }
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }
@@ -335,7 +337,7 @@ eventos.onmessage = m => {
   if (e.tipo === "respuesta") alResponder(e);
   if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? (e.herramienta.startsWith("mcp__escritorio__") ? "Colocando ventanas" : /^mcp__(blender|comfyui)__/.test(e.herramienta) ? `Usando ${NOMBRES[e.herramienta.split("__")[1]]}` : "Trabajando"));
 };
-eventos.onerror = () => { sesion = { falta: false, entrando: false }; for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
+eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
 
 /* ---------- Permisos ---------- */
 const permisos: Permiso[] = [];

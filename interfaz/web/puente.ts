@@ -19,7 +19,7 @@ export type Ficha =
   | { clase: "sesion"; titulo: string; texto: string; entrando: boolean }
   /** Un dictado que no se ha enviado solo: el usuario decide. */
   | { clase: "revisar"; titulo: string; texto: string };
-export type Vista = { estado: Estado; uso: Uso; ficha?: Ficha };
+export type Vista = { estado: Estado; uso: Uso; agentes: number; ficha?: Ficha };
 
 export type DeLaPrincipal = { tipo: "vista"; vista: Vista } | { tipo: "nivel"; nivel: number };
 export type ParaLaPrincipal = { tipo: "hola" } | { tipo: "decidir"; id: string; permitir: boolean } | { tipo: "enviar" } | { tipo: "entrar" } | { tipo: "descartar" };

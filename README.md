@@ -156,7 +156,7 @@ Tiene dos formas, que se relevan:
 - **Interfaz compacta:** solo la figura de Jarvis, en el centro del escritorio. Es la habitual.
 - **Interfaz ampliada:** la conversación, los archivos y los ajustes, a pantalla completa y sin marco ni botones de ventana, cada apartado en una placa de cristal girada hacia la figura; en una ventana estrecha se ven planos. Mientras está abierta, la figura se oculta; al cerrarla, vuelve.
 
-El color de la figura indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso.
+El color de la figura indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso. Además, por cada subagente en marcha (hasta seis) la recorre una luz violeta, que destella y se apaga cuando termina.
 
 - **Hablar:** mantenga pulsada la tecla Control derecha desde cualquier programa y suéltela para enviar. Si pulsa otra tecla a la vez, se toma por una combinación y no se envía nada. Hablar también interrumpe a Jarvis.
 - **Panel:** los permisos, los errores y los dictados dudosos aparecen junto a la figura, con botones, y se retiran al resolverse. Con la interfaz ampliada en primer plano salen dentro de ella; si está detrás de otro programa, en el panel.

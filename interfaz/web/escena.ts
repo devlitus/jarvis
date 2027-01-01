@@ -40,7 +40,7 @@ const anillo = new Anillo(gl, { tramos: 21600, lados: 8, niveles: 7 });
 const pPolvo = anillo.programa(POLVO_V, PUNTO_F), pFinal = anillo.programa(PANTALLA, FINAL_F);
 
 /** Lo que la escena representa; lo cambia principal.ts. */
-export const escena: Situacion = { estado: "reposo", nivel: 0, uso: 0 };
+export const escena: Situacion = { estado: "reposo", nivel: 0, uso: 0, agentes: 0 };
 const raton = [0, 0], mira = [0, 0];
 let antes = 0;
 addEventListener("pointermove", e => { raton[0] = e.clientX / innerWidth * 2 - 1; raton[1] = e.clientY / innerHeight * 2 - 1; });

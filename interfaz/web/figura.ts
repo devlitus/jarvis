@@ -1,5 +1,6 @@
 /**
- * La figura de Jarvis en el escritorio y el consumo de la ventana de 5 horas, que marcan sus chispas.
+ * La figura de Jarvis en el escritorio y el consumo de la ventana de 5 horas, que marcan sus chispas. Por cada subagente en
+ * marcha la recorre una luz violeta.
  *
  * El anillo es el de anillo.ts, con el fondo transparente y los fotogramas limitados: está siempre a la vista y comparte la
  * tarjeta gráfica con ComfyUI y Blender. Solo muestra lo que dice la página principal (puente.ts).
@@ -8,6 +9,7 @@ import { Anillo, COMUN, PANTALLA, quieto, type Estado } from "./anillo.ts";
 import { decir, nivelDeUso, oir, renovacion, type DeLaPrincipal, type Uso } from "./puente.ts";
 
 const FPS: Record<Estado, number> = { reposo: 12, escuchando: 30, pensando: 24, hablando: 30, permiso: 12 };
+const FPS_CON_LUCES = 20; // como mínimo: a 12, las luces de los subagentes avanzan a saltos
 
 // Composición final: la luz encima de una base oscura que sigue la silueta, todo con alfa premultiplicado.
 const FINAL_F = COMUN + `
@@ -44,9 +46,10 @@ const pFinal = anillo.programa(PANTALLA, FINAL_F);
 
 let estado: Estado = "reposo", volumen = 0; // lo que dice la página principal
 let uso = 0; // porcentaje; sin dato, ninguna chispa encendida
+let agentes = 0;
 let antes = 0;
 function pintar(real: number) {
-  anillo.avanzar(real, { estado, nivel: volumen, uso });
+  anillo.avanzar(real, { estado, nivel: volumen, uso, agentes });
   const dpr = Math.min(devicePixelRatio || 1, 1.5);
   const W = Math.round(lienzo.clientWidth * dpr), H = Math.round(lienzo.clientHeight * dpr);
   if (!W || !H) return;
@@ -66,7 +69,8 @@ function dibujar(ahora: number) {
   pedido = 0;
   pintar(Math.min(.1, (ahora - antes) / 1000));
   antes = ahora;
-  espera = window.setTimeout(pedirFotograma, 1000 / (quieto.matches ? 6 : FPS[estado]) - 4);
+  const fps = anillo.conLuces ? Math.max(FPS[estado], FPS_CON_LUCES) : FPS[estado];
+  espera = window.setTimeout(pedirFotograma, 1000 / (quieto.matches ? 6 : fps) - 4);
 }
 let oculta = false;
 function pedirFotograma() {
@@ -101,9 +105,10 @@ oir<DeLaPrincipal>(m => {
   if (m.tipo === "nivel") volumen = m.nivel;
   if (m.tipo !== "vista") return;
   mostrarUso(m.vista.uso);
-  if (m.vista.estado === estado) return;
+  if (m.vista.estado === estado && m.vista.agentes === agentes) return;
+  if (m.vista.estado !== estado) volumen = 0;
   estado = m.vista.estado;
-  volumen = 0;
-  pedirFotograma(); // el color cambia en el acto, sin esperar al ritmo de reposo
+  agentes = m.vista.agentes;
+  pedirFotograma(); // el color y las luces cambian en el acto, sin esperar al ritmo de reposo
 });
 decir({ tipo: "hola" });

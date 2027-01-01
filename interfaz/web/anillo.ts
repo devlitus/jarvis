@@ -3,18 +3,22 @@
  *
  * Un único hilo de luz sin principio ni fin, tejido alrededor de un centro vacío. Es un tubo de cristal con volumen, que se
  * tapa a sí mismo. Por él corre un punto brillante que deja una estela. La forma no cambia nunca; el estado se expresa con el
- * color, la voz, con ondas de luz, y el consumo de la ventana de 5 horas, con las chispas encendidas.
+ * color, la voz, con ondas de luz, el consumo de la ventana de 5 horas, con las chispas encendidas, y los subagentes en marcha,
+ * con una luz violeta por cada uno, que recorre el anillo y destella al terminar.
  */
 import { nivelDeUso } from "./puente.ts";
 
 export type Estado = "reposo" | "escuchando" | "pensando" | "hablando" | "permiso";
 
 const CHISPAS = 100; // una por cada punto de consumo
+const LUCES = 6; // subagentes que se distinguen a la vez
+const DESTELLO = 1.1; // segundos que tarda en despedirse una luz
 
 export const COMUN = `#version 300 es
 precision highp float;
 uniform float t, niv, cabeza, fase; uniform vec3 tono;
 uniform vec2 centro, escala; uniform mat3 vista;
+const vec3 VIOLETA = vec3(.70, .28, 1.); // la luz de los subagentes
 // Un solo píxel no válido se extendería con el resplandor a toda la figura.
 vec3 limpio(vec3 c) { return vec3(c.r >= 0. ? min(c.r, 8.) : 0., c.g >= 0. ? min(c.g, 8.) : 0., c.b >= 0. ? min(c.b, 8.) : 0.); }
 vec3 tinte(float b) {
@@ -41,21 +45,36 @@ float luz(float s, vec3 p) {
   float onda = pow(max(0., .5 + .5 * sin(length(p) * 11. - fase)), 3.) * niv;
   return .20 + .95 * estela + .9 * onda;
 }
+// Las luces encendidas, juntas al principio: dónde va cada una, en vueltas, y con cuánta fuerza. Sin ninguna, no se recorren.
+uniform float ag[${LUCES}], af[${LUCES}]; uniform int luces;
 `;
 const tuboV = (tramos: number, lados: number) => HILO + `
-out vec3 n, v, f; out float l, prof;
+out vec3 n, v, f; out float l, prof, vi;
+// Tinte de las luces en un punto del tubo: una cabeza con estela, solo en los hilos de la cara que se mira.
+float violeta(vec3 p, vec3 fuera) {
+  if (luces == 0) return 0.;
+  float aqui = atan(p.y, p.x) / 6.2831853, suma = 0.;
+  vec3 cara = vec3(cos(aqui * 6.2831853) * .62, sin(aqui * 6.2831853) * .62, .78);
+  float enfrente = exp(-(1. - dot(normalize(fuera), cara)) * 9.);
+  for (int i = 0; i < luces; i++) {
+    float atras = fract(ag[i] - aqui);
+    suma += af[i] * (exp(-atras * 11.) + exp(-(1. - atras) * 60.));
+  }
+  return suma * enfrente;
+}
 void main() {
   float s = float(gl_VertexID / ${lados}) / ${tramos}., g = float(gl_VertexID % ${lados}) * 6.2831853 / ${lados}.;
   vec3 fuera, otro, p = hilo(s, fuera), sig = hilo(s + .00004, otro);
   l = luz(s, p);
+  vi = violeta(p, fuera);
   vec3 tang = normalize(sig - p), lado = normalize(cross(tang, fuera)), arriba = cross(lado, tang);
   vec3 normal = cos(g) * arriba + sin(g) * lado;
-  vec3 q = vista * (p + normal * (.0046 + .0042 * smoothstep(.5, 1.2, l)));
+  vec3 q = vista * (p + normal * (.0046 + .0042 * smoothstep(.5, 1.2, l) + .012 * min(vi, 1.5)));
   n = vista * normal; f = vista * fuera; v = vec3(0., 0., 3.2) - q; prof = smoothstep(-.75, .75, q.z);
   gl_Position = proyectar(q);
 }`;
 const TUBO_F = COMUN + `
-in vec3 n, v, f; in float l, prof; out vec4 o;
+in vec3 n, v, f; in float l, prof, vi; out vec4 o;
 // Lo que refleja el cristal: dos ventanas de luz y un borde inferior.
 float estudio(vec3 r) {
   float alta = smoothstep(.80, .97, dot(r, normalize(vec3(-.55, .75, .5))));
@@ -68,6 +87,7 @@ void main() {
   float frente = smoothstep(-.35, .6, dot(F, V)); // la cara interior del anillo queda en penumbra
   float sombra = mix(.22, 1., prof) * mix(.55, 1., frente);
   vec3 alma = tinte(l) * l / (1. + .5 * l * l) * (1.1 + .9 * (1. - canto)); // la luz que recorre el hilo por dentro
+  if (vi > 0.) alma = mix(alma, VIOLETA * 2.6, clamp(vi * 1.3, 0., 1.)) + vec3(.5, .4, .6) * pow(min(vi, 2.), 3.); // en el destello, casi blanco
   float bulto = estudio(reflect(-V, normalize(mix(N, F, .78)))); // brillo ancho: sigue la forma del anillo, no la de cada hilo
   float fino = estudio(reflect(-V, N));
   vec3 reflejo = mix(tono, vec3(1.), .6) * (bulto * .55 + fino * (.15 + fres)) + tono * fres * .22;
@@ -84,7 +104,18 @@ void main() {
   gl_PointSize = px * mix(3., 9., si) * (.6 + .6 * prof);
   col = vec4(mix(aviso * .10, mix(aviso, vec3(1.), .25) * 2.2, si) * (.25 + .75 * prof), si);
 }`;
-export const PUNTO_F = `#version 300 es
+// El punto de cada luz, sobre la cara del anillo.
+const AGENTE_V = HILO + `
+uniform float px; out vec4 col;
+void main() {
+  float g = ag[gl_VertexID] * 6.2831853, fuerza = af[gl_VertexID];
+  vec3 fuera = vec3(cos(g) * .62, sin(g) * .62, .78), q = vista * (vec3(cos(g), sin(g), 0.) * .565 + fuera * .385);
+  float prof = smoothstep(-.7, .7, q.z);
+  gl_Position = proyectar(q);
+  gl_PointSize = max(px * 26., 9.) * (.7 + .5 * prof) * sqrt(fuerza);
+  col = vec4(mix(VIOLETA, vec3(1.), .35) * 2.6 * (.35 + .65 * prof), 1.) * min(fuerza, 1.5);
+}`;
+export const PUNTO_F =`#version 300 es
 precision highp float; in vec4 col; out vec4 o;
 void main() { float d = length(gl_PointCoord - .5) * 2.; o = col * smoothstep(1., .1, d); }`;
 
@@ -114,8 +145,10 @@ export const mezcla = (a: number, b: number, k: number) => a + (b - a) * k;
 export type Programa = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 /** Dónde se dibuja, en coordenadas del lienzo (de -1 a 1), y cuánto se inclina y gira además de su propio vaivén. */
 export type Encuadre = { centro: number[]; escala: number[]; px: number; inclinacion: number; giro: number };
-/** Lo que el anillo representa. «nivel» es el volumen real, de 0 a 1; «uso», el porcentaje consumido. */
-export type Situacion = { estado: Estado; nivel: number; uso: number };
+/** Lo que el anillo representa. «nivel» es el volumen real, de 0 a 1; «uso», el porcentaje consumido; «agentes», los subagentes. */
+export type Situacion = { estado: Estado; nivel: number; uso: number; agentes: number };
+/** La luz de un subagente. «destello», lo que le queda para despedirse. */
+type Luz = { posicion: number; fuerza: number; encendida: boolean; destello: number };
 type Nivel = { w: number; h: number; tex: WebGLTexture; fb: WebGLFramebuffer };
 
 export class Anillo {
@@ -124,6 +157,7 @@ export class Anillo {
   readonly #indices: number;
   readonly #tubo: Programa;
   readonly #chispa: Programa;
+  readonly #agente: Programa;
   readonly #reducir: Programa;
   readonly #ampliar: Programa;
   // El tubo se dibuja aquí, con profundidad y bordes suavizados, y después se copia al primer nivel.
@@ -142,12 +176,19 @@ export class Anillo {
   #cabeza = .3;
   #fase = 0;
   #ritmo = RITMOS.reposo;
+  // Repartidas por el anillo, para que al encenderse varias no salgan juntas.
+  readonly #luces: Luz[] = Array.from({ length: LUCES }, (_, i) => ({ posicion: (i * .3371 + .55) % 1, fuerza: 0, encendida: false, destello: 0 }));
+  // Lo que se pasa a los shaders: las que se ven.
+  readonly #posiciones = new Float32Array(LUCES);
+  readonly #fuerzas = new Float32Array(LUCES);
+  #cuantasLuces = 0;
 
   constructor(gl: WebGL2RenderingContext, { tramos, lados, niveles }: { tramos: number; lados: number; niveles: number }) {
     this.#gl = gl;
     this.#cuantos = niveles;
     this.#tubo = this.programa(tuboV(tramos, lados), TUBO_F);
     this.#chispa = this.programa(CHISPA_V, PUNTO_F);
+    this.#agente = this.programa(AGENTE_V, PUNTO_F);
     this.#reducir = this.programa(PANTALLA, REDUCIR_F);
     this.#ampliar = this.programa(PANTALLA, AMPLIAR_F);
     // Los puntos se calculan en el shader; solo hace falta el orden en que se unen.
@@ -213,8 +254,38 @@ export class Anillo {
     }
   }
 
+  /** Hay alguna luz de subagente a la vista, encendida o despidiéndose. */
+  get conLuces() { return this.#cuantasLuces > 0; }
+
+  /** Enciende o despide luces hasta que haya una por subagente, y las mueve. */
+  #alumbrar(real: number, dt: number, agentes: number) {
+    const quiere = Math.min(agentes, LUCES);
+    let encendidas = this.#luces.filter(l => l.encendida).length;
+    for (const l of this.#luces) {
+      if (encendidas >= quiere) break;
+      if (!l.encendida && !l.destello) { l.encendida = true; encendidas++; }
+    }
+    for (const l of this.#luces.toReversed()) {
+      if (encendidas <= quiere) break;
+      if (l.encendida) { l.encendida = false; l.destello = DESTELLO; encendidas--; }
+    }
+    let n = 0;
+    this.#luces.forEach((l, i) => {
+      l.posicion = (l.posicion + dt * (.11 + i * .004)) % 1; // cada una a su paso
+      if (l.destello) { // crece deprisa y se apaga
+        l.destello = Math.max(0, l.destello - real);
+        const t = 1 - l.destello / DESTELLO;
+        l.fuerza = t < .3 ? 1 + t / .3 * 4 : 5 * ((1 - t) / .7) ** 2;
+      } else l.fuerza = mezcla(l.fuerza, l.encendida ? 1 : 0, 1 - Math.exp(-real * 3));
+      if (!l.encendida && !l.destello) { l.fuerza = 0; return; }
+      this.#posiciones[n] = l.posicion;
+      this.#fuerzas[n++] = l.fuerza;
+    });
+    this.#cuantasLuces = n;
+  }
+
   /** Avanza la animación los segundos transcurridos. */
-  avanzar(real: number, { estado, nivel, uso }: Situacion) {
+  avanzar(real: number, { estado, nivel, uso, agentes }: Situacion) {
     const dt = real * (quieto.matches ? .15 : 1), suave = 1 - Math.exp(-real * 3.2);
     this.#tiempo += dt;
     TONOS[estado].forEach((c, i) => { this.#tono[i] = mezcla(this.#tono[i], c, suave); });
@@ -224,6 +295,7 @@ export class Anillo {
     this.#cabeza = (this.#cabeza + this.#ritmo * dt) % 1;
     this.#fase = (this.#fase + dt * (estado === "escuchando" ? -9 : 9)) % (Math.PI * 2); // al escuchar, las ondas entran
     this.#nivel = mezcla(this.#nivel, quieto.matches ? 0 : nivel, 1 - Math.exp(-real * 18));
+    this.#alumbrar(real, dt, agentes);
   }
 
   #comunes({ p, u }: Programa, d: Encuadre) {
@@ -233,6 +305,7 @@ export class Anillo {
     gl.useProgram(p);
     gl.uniform1f(u.t, t); gl.uniform1f(u.niv, this.#nivel); gl.uniform1f(u.cabeza, this.#cabeza); gl.uniform1f(u.fase, this.#fase);
     gl.uniform3fv(u.tono, this.#tono); gl.uniform2fv(u.centro, d.centro); gl.uniform2fv(u.escala, d.escala); gl.uniform1f(u.px, d.px);
+    gl.uniform1i(u.luces, this.#cuantasLuces); gl.uniform1fv(u["ag[0]"], this.#posiciones); gl.uniform1fv(u["af[0]"], this.#fuerzas);
     gl.uniformMatrix3fv(u.vista, false, [c * e, a * f + b * e * d1, b * f - a * e * d1, -c * f, a * e - b * f * d1, b * e + a * f * d1, d1, -b * c, a * c]);
   }
   #pasada(prog: Programa, origen: Nivel, destino: Nivel) {
@@ -270,6 +343,7 @@ export class Anillo {
     this.#comunes(this.#chispa, d);
     gl.uniform1f(this.#chispa.u.uso, this.#uso); gl.uniform3fv(this.#chispa.u.aviso, this.#aviso);
     gl.drawArrays(gl.POINTS, 0, CHISPAS);
+    if (this.#cuantasLuces) { this.#comunes(this.#agente, d); gl.drawArrays(gl.POINTS, 0, this.#cuantasLuces); }
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
 
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, niveles[0].fb);
