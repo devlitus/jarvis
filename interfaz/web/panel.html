@@ -6,36 +6,77 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/estilos.css">
 <style>
-  /* Su ventana es transparente y mide lo que mida la ficha: fuera de ella no hay nada que bloquee los clics. */
+  /* Su ventana es transparente y mide lo que mida el marco: fuera de él no hay nada que bloquee los clics. */
   body { display: block; background: transparent; }
-  #ficha { width: calc(100vw - 2px); max-height: 100dvh; display: flex; flex-direction: column; padding: 14px 16px; border: 1px solid var(--linea); border-radius: 14px; background: #040e18; }
-  #ficha[hidden], #ficha [hidden] { display: none; }
-  h1 { margin: 0; font: 300 15px/1.3 var(--titular); color: var(--luz); }
-  .pide h1 { color: var(--aviso); }
-  .pide { border-color: rgba(255, 189, 92, .55) !important; }
-  #texto { margin: 4px 0 10px; font: 300 18px/1.35 var(--titular); overflow: hidden auto; overflow-wrap: anywhere; white-space: pre-line; min-height: 1.4em; }
+  #marco { --tono: var(--luz); --x: 50%; --corte: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); max-height: 100dvh; display: flex; flex-direction: column; }
+  #marco.pide { --tono: var(--aviso); }
+  #marco.peligro { --tono: #ff7a6b; }
+  #marco[hidden], #marco [hidden] { display: none; }
+
+  /* El haz sale de la figura, que puede estar encima o, retirada en la esquina, debajo. Su sitio se reserva siempre: la altura no depende de dónde esté. */
+  #haz { flex: none; height: 30px; visibility: hidden; background: var(--tono); }
+  .arriba #haz, .abajo #haz { visibility: visible; }
+  .arriba #haz { clip-path: polygon(calc(var(--x) - 7px) 0, calc(var(--x) + 7px) 0, 100% 100%, 18px 100%); -webkit-mask: linear-gradient(rgba(0, 0, 0, .55), rgba(0, 0, 0, .12)); mask: linear-gradient(rgba(0, 0, 0, .55), rgba(0, 0, 0, .12)); transform-origin: top; }
+  .abajo #haz { order: 1; clip-path: polygon(0 0, calc(100% - 18px) 0, calc(var(--x) + 7px) 100%, calc(var(--x) - 7px) 100%); -webkit-mask: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .55)); mask: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .55)); transform-origin: bottom; }
+
+  #ficha { min-height: 0; display: flex; padding: 1px; clip-path: var(--corte); background: var(--tono); transform-origin: var(--x) 50%; }
+  .arriba #ficha { transform-origin: var(--x) 0; }
+  .abajo #ficha { transform-origin: var(--x) 100%; }
+  #dentro { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px 18px 18px; clip-path: var(--corte); background: repeating-linear-gradient(transparent 0 3px, rgba(143, 220, 255, .035) 3px 4px), linear-gradient(#0a1b27, #040e18 60%); }
+  header { flex: 0 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 54px minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 12px; }
+  header > div { max-height: 100%; min-height: 0; display: flex; flex-direction: column; }
+  .pide header { flex: none; }
+  #dial { width: 54px; height: 54px; }
+  #dial circle { fill: none; stroke: var(--tono); }
+  #dial .gira { transform-origin: 29px 29px; animation: girar 14s linear infinite; }
+  h1 { margin: 0; flex: none; font: 300 15px/1.3 var(--titular); color: var(--tono); }
+  #texto { margin: 2px 0 0; font: 300 19px/1.35 var(--titular); overflow: hidden auto; overflow-wrap: anywhere; white-space: pre-line; min-height: 1.4em; }
   .pide #texto { flex: none; max-height: 4.2em; }
-  #nota { min-height: 0; margin-bottom: 8px; }
-  .cambio { margin-bottom: 12px; }
-  .cambio pre { max-height: none; font-size: 12px; }
-  .mandos { flex: none; gap: 10px; min-height: 0; }
-  .mandos button { flex: 1; min-width: 0; padding: 7px 8px; border-radius: 18px; }
-  #si { background: var(--luz); border-color: var(--luz); color: #04121c; }
+  #nota { flex: none; min-height: 0; margin-bottom: 8px; }
+  .cambio { margin-bottom: 14px; }
+  .cambio pre { max-height: none; font-size: 12px; border: 0; border-radius: 0; background: rgba(0, 0, 0, .4); box-shadow: inset 2px 0 var(--tono); }
+  .mandos { flex: none; gap: 6px; min-height: 0; }
+  .mandos button { flex: 1 1 auto; min-width: 0; padding: 8px 12px; border: 0; border-radius: 0; background: rgba(143, 220, 255, .1); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+  .mandos button:hover:not(:disabled) { background: rgba(143, 220, 255, .22); }
+  .mandos button:focus-visible { outline-offset: -4px; outline-color: currentColor; }
+  #si, #si:hover:not(:disabled) { background: var(--luz); color: #04121c; }
+  #si:hover:not(:disabled) { background: #c2ecff; }
   #si:disabled { opacity: .6; }
+
+  /* Sin estas clases la ficha se ve entera: si una animación no llega a empezar, no queda nada oculto. */
+  .entra #haz { animation: haz .25s ease-out both; }
+  .entra #ficha { animation: proyectar .45s .15s cubic-bezier(.2, .8, .2, 1) both; }
+  .sale { pointer-events: none; }
+  .sale #haz { animation: haz .28s ease-in reverse both; }
+  .sale #ficha { animation: recoger .28s ease-in both; }
+  @keyframes haz { from { transform: scaleY(0); } }
+  @keyframes proyectar { from { opacity: 0; transform: scale(.3, .03); } 55% { opacity: 1; transform: scale(1, .03); } }
+  @keyframes recoger { 50% { opacity: 1; transform: scale(1, .03); } to { opacity: 0; transform: scale(0, .03); } }
+  @keyframes girar { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #marco, #marco * { animation: none !important; } }
 </style>
 </head>
 <body>
-<section id="ficha" aria-labelledby="titulo" hidden>
-  <h1 id="titulo"></h1>
-  <p id="texto"></p>
-  <p class="nota" id="nota"></p>
-  <div class="cambio" id="cambio"><pre id="cambio-texto"></pre></div>
-  <div class="mandos">
-    <button id="si"></button>
-    <button id="no"></button>
-    <button id="abrir">Conversación</button>
-  </div>
-</section>
+<div id="marco" hidden>
+  <div id="haz"></div>
+  <section id="ficha" aria-labelledby="titulo"><div id="dentro">
+    <header>
+      <svg id="dial" viewBox="0 0 58 58" aria-hidden="true">
+        <circle cx="29" cy="29" r="26" stroke-width="3" stroke-dasharray="1.5 5.3"/>
+        <circle class="gira" cx="29" cy="29" r="19" stroke-width="2" stroke-dasharray="70 20 10 20"/>
+        <circle cx="29" cy="29" r="6" stroke-width="5"/>
+      </svg>
+      <div><h1 id="titulo"></h1><p id="texto"></p></div>
+    </header>
+    <p class="nota" id="nota"></p>
+    <div class="cambio" id="cambio"><pre id="cambio-texto"></pre></div>
+    <div class="mandos">
+      <button id="si"></button>
+      <button id="no"></button>
+      <button id="abrir">Conversación</button>
+    </div>
+  </div></section>
+</div>
 <script type="module" src="/panel.ts"></script>
 </body>
 </html>

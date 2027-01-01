@@ -111,7 +111,26 @@ fn colocar(app: &AppHandle) {
         if ampliada { ocultar(&figura) } else { poner(&figura, medidas.figura) }
     }
     let Some(panel) = app.get_webview_window("panel") else { return };
-    if alto > 0 { poner(&panel, medidas.panel) } else { ocultar(&panel) }
+    if alto > 0 {
+        let (lado, x) = if ampliada { ("", 0) } else { haz(&medidas) }; // sin figura a la vista, no hay de dónde salga
+        let _ = panel.eval(format!("window.situar?.('{lado}', {x})"));
+        poner(&panel, medidas.panel);
+    } else {
+        ocultar(&panel);
+    }
+}
+
+/// De dónde sale el haz que une la figura con el panel: en qué lado de este queda la figura y a qué distancia de su borde
+/// izquierdo tiene el centro. Al lado no hay haz.
+fn haz(m: &Medidas) -> (&'static str, i32) {
+    let x = m.figura.x + m.figura.ancho / 2 - m.panel.x;
+    if m.panel.y >= m.figura.y + m.figura.alto {
+        ("arriba", x)
+    } else if m.panel.y + m.panel.alto <= m.figura.y {
+        ("abajo", x)
+    } else {
+        ("", 0)
+    }
 }
 
 /// La interfaz ampliada está abierta y sin minimizar, aunque la tape otro programa.
@@ -212,6 +231,15 @@ mod pruebas {
         let m = medir(ULTRA, 1.0, 1.43, false, 5000);
         assert!(!m.panel.toca(&m.figura) && m.panel.y >= 0 && m.panel.y + m.panel.alto <= ULTRA.alto);
         assert_eq!(m.figura.ancho, LIENZO); // la ampliación del texto no cambia la figura
+    }
+
+    #[test]
+    fn el_haz_sale_de_la_figura() {
+        let centro = medir(ULTRA, 1.0, 1.0, false, 300);
+        assert_eq!(haz(&centro), ("arriba", centro.panel.ancho / 2));
+        let esquina = medir(ULTRA, 1.0, 1.0, true, 300);
+        assert_eq!(haz(&esquina), ("abajo", esquina.panel.ancho + MARGEN - LIENZO_PEQUENO / 2));
+        assert_eq!(haz(&medir(ULTRA, 1.0, 1.0, false, 5000)).0, "");
     }
 
     #[test]
