@@ -2,7 +2,7 @@
 
 Proyecto personal para manejar Claude Code por voz, con síntesis de voz local y sin coste por uso.
 
-**Estado actual:** Claude Code responde en voz alta. Hay una primera interfaz propia, en pruebas, para dictar y ver las respuestas; desde ella Claude puede leer archivos y, con su permiso, modificarlos.
+**Estado actual:** Claude Code responde en voz alta. Hay una primera interfaz propia, en pruebas, para dictar y ver las respuestas; desde ella Claude puede leer y modificar archivos y ejecutar comandos, y pide permiso para lo destructivo.
 
 ## Cómo funciona
 
@@ -127,16 +127,34 @@ powershell -ExecutionPolicy Bypass -File interfaz/accesos.ps1
 La primera vez pide permiso para el micrófono. Mantenga el espaciador, espere a leer «Le escucho», hable y suelte. Si algo falla, revise `interfaz/jarvis.log`.
 
 También funciona sin la ventana: `pnpm -C interfaz start` y <http://127.0.0.1:8770> en Chrome.
-Claude puede leer y modificar archivos y ejecutar comandos de PowerShell, siempre con su permiso. La ventana muestra el cambio o la orden completa, lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
+Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de PowerShell sin preguntar; la conversación anota cada acción. Pide permiso para:
+
+- Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
+- Modificar la configuración (`.git`, `.claude`…) o archivos de fuera del proyecto.
+- Ejecutar los comandos destructivos de la lista `DESTRUCTIVOS`, en `interfaz/servidor.ts`: borrar archivos, descartar cambios de Git, `push --force`…
+
+El resto de los comandos los revisa el modo automático de Claude Code. La lista no lo cubre todo: un script o una llamada a .NET que borre archivos puede ejecutarse sin preguntar.
+
+En esos casos la ventana muestra el cambio o la orden completa, lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
 
 - «Sí», «vale», «te doy permiso»: aprueba ese cambio.
-- «Sí a todo»: aprueba también los demás cambios de archivos del proyecto hasta que termine de responder. No incluye los comandos, la configuración (`.git`, `.claude`…) ni lo que esté fuera del proyecto.
+- «Sí a todo»: aprueba también los demás cambios destructivos de archivos del proyecto hasta que termine de responder. No incluye los comandos destructivos, la configuración (`.git`, `.claude`…) ni lo que esté fuera del proyecto.
 - «No», o «no, mejor…» seguido de lo que prefiera: rechaza el cambio y Claude recibe la indicación.
-- Los comandos exigen una frase explícita, como «permítelo» o «adelante»: un «sí» suelto no basta.
+- Los comandos destructivos exigen una frase explícita, como «permítelo» o «adelante»: un «sí» suelto no basta.
 
 Si la respuesta no se entiende, vuelve a preguntar. Si no contesta, la petición sigue pendiente: mantenga el espaciador para responder cuando quiera.
 
 El dictado se transcribe en el propio equipo, con la tarjeta gráfica. Necesita el entorno `voz/rapido/.venv`, del que toma las bibliotecas de CUDA. Si no puede usarla, recurre a la CPU con el modelo pequeño, más lento y menos preciso; para forzarlo, defina `JARVIS_OIDO=cpu`. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo se cambia con la variable `JARVIS_MODELO` (`sonnet` por defecto).
+
+### Archivos
+
+Arrastre un archivo a cualquier parte de la ventana o cópielo en el Explorador y péguelo con Ctrl+V, que también sirve para capturas. Aparece en «Archivos» y se envía con el siguiente mensaje, dictado o escrito: primero se añade y después se habla. Pulsar Enviar sin escribir nada envía solo los archivos.
+
+- Admite texto y código, PNG, JPEG, GIF, WebP, PDF y notebooks: lo que Claude Code puede abrir. Word, Excel y otros binarios se rechazan.
+- Hasta 5 archivos por mensaje, de 20 MB cada uno.
+- Claude trabaja con una copia temporal, no con el original. Las copias se guardan en `%TEMP%\jarvis-adjuntos-8770` y se borran al volver a abrir Jarvis.
+- El contenido que Claude lee se envía a Anthropic y puede quedar en el historial local de Claude Code.
+- Un archivo ajeno puede contener instrucciones ocultas, y Claude aplica cambios y ejecuta comandos no destructivos sin preguntar. Añada solo archivos de confianza.
 
 ### Qué se lee
 
@@ -178,6 +196,7 @@ Revise `voz/logs/servidor.log` (salida del servidor) y `voz/logs/metricas.jsonl`
 CLAUDE.md             Personalidad e instrucciones de voz para Claude
 interfaz/
   servidor.ts         Une la página, el dictado, Claude y la voz
+  adjuntos.ts         Valida y guarda los archivos que se envían a Claude
   web/                Página: retrato de Jarvis y conversación
   src-tauri/          Ventana de escritorio
   oido/               Transcripción local con Whisper

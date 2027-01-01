@@ -96,6 +96,8 @@ fn main() {
                 .maximized(true)
                 .theme(Some(tauri::Theme::Dark))
                 .background_color(Color(2, 7, 13, 255))
+                // En Windows, el arrastre propio de Tauri impide que la página reciba los archivos.
+                .disable_drag_drop_handler()
                 .build()?;
             Ok(())
         })

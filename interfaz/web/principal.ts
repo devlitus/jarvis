@@ -1,3 +1,4 @@
+import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { escena, type Estado } from "./escena.ts";
 import { interpretar } from "./respuesta.ts";
 
@@ -47,6 +48,8 @@ function anotar(clase: "yo" | "jarvis" | "aviso", texto: string) {
   todos.forEach((x, i) => x.style.setProperty("--n", String(todos.length - 1 - i)));
   $("mensajes").scrollTop = $("mensajes").scrollHeight;
 }
+// El último mensaje sigue a la vista aunque cambie el tamaño de la ventana.
+new ResizeObserver(() => { $("mensajes").scrollTop = $("mensajes").scrollHeight; }).observe($("mensajes"));
 function avisar(texto: string) {
   esperando = false;
   anotar("aviso", texto);
@@ -85,12 +88,16 @@ const pedir = (ruta: string, cuerpo: BodyInit) => fetch(ruta, { method: "POST", 
 let esperando = false; // hay una respuesta de Claude pendiente, o su voz
 let relojVoz = 0;
 async function enviar(texto: string) {
-  anotar("yo", texto);
+  anotar("yo", texto || "Archivos sin mensaje");
   esperando = true;
   clearTimeout(relojVoz);
   poner("pensando", "Pensando", texto, true);
-  const r = await pedir("/mensaje", JSON.stringify({ texto })).catch(() => undefined);
-  if (!r?.ok) avisar("No he podido enviar el mensaje. ¿Sigue en marcha el servidor de la interfaz?");
+  const adjuntos = await tomarArchivos();
+  if (!texto && !adjuntos.length) return avisar("No he podido preparar los archivos.");
+  const r = await pedir("/mensaje", JSON.stringify({ texto, adjuntos })).catch(() => undefined);
+  resolverArchivos(adjuntos, r?.ok ? "enviados" : r?.status === 422 ? "perdidos" : "pendientes");
+  if (r?.status === 422) avisar("No he enviado el mensaje: los archivos ya no estaban disponibles.");
+  else if (!r?.ok) avisar("No he podido enviar el mensaje. ¿Sigue en marcha el servidor de la interfaz?");
 }
 function callar() {
   esperando = false;
@@ -181,6 +188,7 @@ eventos.onmessage = m => {
     }
   }
   if (e.tipo === "permitido") { anotar("yo", `Permitido: ${e.archivo}`); if (escena.estado === "pensando") rotular(`Modificando ${e.archivo.split("/").at(-1)}`); }
+  if (e.tipo === "ejecutado") anotar("yo", `${e.bien ? "Ejecutado" : "Sin éxito"}: ${e.orden}`);
   if (e.tipo === "permiso-resuelto") resolverPermiso(e.id);
   if (e.tipo === "respuesta") alResponder(e);
   if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? "Trabajando");
@@ -374,7 +382,7 @@ addEventListener("click", e => { if (e.detail) (e.target as HTMLElement).closest
 $("escribir").onsubmit = async e => {
   e.preventDefault();
   const texto = $<HTMLInputElement>("texto").value.trim();
-  if (!texto || grabacion) return;
+  if (grabacion || (!texto && (permisos.length || !hayArchivos()))) return;
   $<HTMLInputElement>("texto").value = "";
   if (permisos.length) return void contestarPermiso(texto);
   await callar();

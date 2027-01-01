@@ -43,13 +43,20 @@
     <p class="teclas">Mantenga el espaciador para hablar y suéltelo para enviar. Esc para callar.</p>
   </section>
 
-  <section class="charla" aria-label="Conversación">
+  <div class="charla">
+  <section class="archivos" id="archivos" aria-labelledby="titulo-archivos">
+    <h2 id="titulo-archivos">Archivos</h2>
+    <p class="pista" id="pista"></p>
+    <ul id="lista" aria-live="polite"></ul>
+  </section>
+  <section class="chat" aria-label="Conversación">
     <div class="mensajes" id="mensajes"></div>
     <form class="escribir" id="escribir">
       <input id="texto" aria-label="Mensaje" placeholder="O escriba aquí" autocomplete="off">
       <button>Enviar</button>
     </form>
   </section>
+  </div>
 </main>
 <script type="module" src="/principal.ts"></script>
 </body>
