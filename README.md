@@ -350,6 +350,7 @@ interfaz/
   maqueta.html        Primera maqueta, con datos de ejemplo y otra figura
 voz/
   servidor.py         Servidor local de síntesis y reproducción
+  pronunciacion.json  Palabras que se leen de otra forma: "Git" como "Guit"
   hook_stop.py        Envía cada respuesta al servidor
   hook_callar.py      Detiene la voz al enviar un mensaje y arranca el servidor
   comparar.py         Mide el servidor sin reproducir audio

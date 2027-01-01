@@ -78,6 +78,20 @@ def fragmentar(texto, maximo):
     return [p for p in partes if re.search(r"\w", p)]
 
 
+def pronunciar(texto):
+    """Escribe como suenan las palabras de pronunciacion.json. Se lee cada vez: los cambios valen sin reiniciar."""
+    try:
+        formas = json.loads((RAIZ / "pronunciacion.json").read_text(encoding="utf-8"))
+        formas = {k.lower(): v for k, v in formas.items() if k and isinstance(v, str)}
+    except (OSError, ValueError, AttributeError) as e:
+        registrar(evento="error_pronunciacion", error=repr(e))
+        return texto
+    if not formas:
+        return texto
+    palabras = "|".join(re.escape(p) for p in sorted(formas, key=len, reverse=True))
+    return re.sub(rf"(?<!\w)(?:{palabras})(?!\w)", lambda m: formas[m[0].lower()], texto, flags=re.I)
+
+
 def abrir_salida():
     import sounddevice as sd
 
@@ -208,7 +222,7 @@ def trabajar():
             primero = None
             pausas = audio_s = fin_audio = 0.0
             ondas = []
-            for onda in generar(pedido["texto"]):
+            for onda in generar(pronunciar(pedido["texto"])):  # en pantalla se ve el texto original
                 if pedido["turno"] != turno_de(pedido["sesion"]):
                     break
                 ahora = time.monotonic() - t

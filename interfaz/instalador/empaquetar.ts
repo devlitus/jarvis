@@ -25,7 +25,7 @@ const ARCHIVOS = [
     "web/figura.html", "web/panel.html", "web/figura.ts", "web/panel.ts", "web/puente.ts", "web/cambio.ts",
     "web/index.html", "web/preparacion.html", "web/estilos.css", "web/principal.ts", "web/archivos.ts", "web/escena.ts", "web/microfono.ts", "web/respuesta.ts", "web/preparacion.ts",
     "oido/transcriptor.py", "oido/pyproject.toml", "oido/uv.lock"].map(a => `interfaz/${a}`),
-  ...["datos.py", "hook_stop.py", "hook_callar.py", "servidor.py", "rapido/motor.py", "rapido/pyproject.toml", "rapido/uv.lock", "ref/referencia.mp3"].map(a => `voz/${a}`),
+  ...["datos.py", "hook_stop.py", "hook_callar.py", "servidor.py", "pronunciacion.json", "rapido/motor.py", "rapido/pyproject.toml", "rapido/uv.lock", "ref/referencia.mp3"].map(a => `voz/${a}`),
 ];
 
 function fallar(mensaje: string): never {
