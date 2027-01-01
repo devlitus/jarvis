@@ -52,7 +52,7 @@ export function prepararMcp() {
 /* ---------- Qué hace cada herramienta y cuáles se consultan ---------- */
 type Entrada = Record<string, any>;
 type Accion = { titulo: string | ((e: Entrada) => string); /** Por qué se consulta; vacío si se usa sin preguntar. */ motivo?: string | ((e: Entrada, c: Contexto) => string) };
-type Contexto = { raiz: string; amplia: boolean; /** Carpeta propia de Jarvis para lo que genera ComfyUI. */ salida: string; recuperable: (ruta: string) => boolean };
+type Contexto = { raiz: string; amplia: boolean; /** Carpeta propia de Jarvis para lo que genera ComfyUI. */ salida: string; recuperable: (ruta: string) => boolean; protegido: (ruta: string) => boolean };
 
 const corto = (x: unknown, maximo = 80) => { const t = String(x ?? "").replace(/\s+/g, " ").trim(); return t.length > maximo ? t.slice(0, maximo) + "…" : t; };
 const archivo = (x: unknown) => corto(basename(String(x ?? "")));
@@ -60,6 +60,7 @@ const con = (accion: string, dato: string) => dato ? `${accion}: ${dato}` : acci
 const ruta = (x: unknown, c: Contexto) => resolve(c.raiz, String(x ?? "").replace(/^~(?=[\\/]|$)/, () => homedir()));
 /** Mismo criterio que con Edit y Write: la configuración y lo de fuera del proyecto se consultan. */
 function ajeno(r: string, c: Contexto) {
+  if (c.protegido(r)) return "Ese archivo decide los permisos de Jarvis.";
   const enSalida = relative(c.salida, r);
   if (!enSalida.startsWith("..") && !/^[a-z]:/i.test(enSalida)) return "";
   if (c.amplia) return "La carpeta abierta es muy amplia.";

@@ -52,7 +52,12 @@ const SELECTOR = `
 Add-Type -AssemblyName System.Windows.Forms
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $delante = New-Object Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false; Opacity = 0 }
-$delante.Show(); $delante.Activate()
+Add-Type -Namespace Jarvis -Name Ventana -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern System.IntPtr SetWindowLongPtr(System.IntPtr ventana, int indice, System.IntPtr valor);'
+# La ventana desde la que se pide pasa a ser la dueña: así el selector no puede quedar detrás de ella.
+$origen = [Jarvis.Ventana]::GetForegroundWindow()
+$delante.Show()
+[void][Jarvis.Ventana]::SetWindowLongPtr($delante.Handle, -8, $origen) # después de Show, que fija su propia dueña
+$delante.Activate()
 $selector = New-Object Windows.Forms.FolderBrowserDialog -Property @{ Description = 'Carpeta en la que trabajará Jarvis'; SelectedPath = $env:JARVIS_CARPETA }
 if ($selector.ShowDialog($delante) -eq 'OK') { $selector.SelectedPath }
 $delante.Close()`;

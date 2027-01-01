@@ -15,11 +15,11 @@
  * POST /ajustes     {"modo": "auto|resumen|completo", "voz": true|false}
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
-import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { Adjuntos, MAXIMO_BYTES, Rechazo } from "./adjuntos.ts";
@@ -117,19 +117,36 @@ function transcribir(audio: Buffer) {
 }
 
 /* ---------- Permisos ---------- */
+// Deciden qué se consulta y qué cuenta como un «sí»: cambiarlos se consulta siempre, también con «sí a todo».
+const PROTEGIDOS = ["servidor.ts", "mcp.ts", "carpetas.ts", "web/respuesta.ts", "web/principal.ts"].map(a => join(AQUI, a));
+function protegido(ruta: string) {
+  let real = ruta;
+  try { real = realpathSync.native(ruta); } catch { /* todavía no existe */ }
+  return PROTEGIDOS.some(a => relative(realpathSync.native(a), real) === "");
+}
+/** Las notas de memoria y el modo de lectura son de Jarvis y no ejecutan nada: se escriben sin consultar. */
+function propio(ruta: string) {
+  let real = ruta;
+  try { real = realpathSync.native(ruta); } catch { /* todavía no existe */ }
+  if (relative(join(DATOS, "voz", "MODO"), real) === "") return true;
+  // Solo <proyecto>\memory\<nota>.md dentro de ~/.claude/projects.
+  return /^(?!\.\.|[a-z]:)[^\\/]+[\\/]memory[\\/][^\\/]+\.md$/i.test(relative(join(homedir(), ".claude", "projects"), real));
+}
 // Comandos que se consultan siempre, aunque el modo automático los dé por buenos. Valen también sus alias y los encadenados.
 const DESTRUCTIVOS = [
   "Remove-Item *", "Clear-Content *", "Clear-RecycleBin *", "Format-Volume *", "cmd *",
   "git clean *", "git reset *", "git restore *", "git checkout *", "git rm *", "git branch -D *", "git stash drop*", "git stash clear*",
   "git push *--force*", "git push -f*", "git push * -f*", "git push *--delete*",
   "comfy *", // haría por otra vía lo que se consulta en sus herramientas
+  ...["Set-Content", "Add-Content", "Out-File", "Copy-Item", "Move-Item", "Rename-Item"].flatMap(o => PROTEGIDOS.map(a => `${o} *${basename(a)}*`)),
+  ...PROTEGIDOS.map(a => `*>*${basename(a)}*`), // redirecciones
 ].map(orden => `PowerShell(${orden})`);
 /** El archivo está en Git y sin cambios pendientes: lo que se borre se puede recuperar. */
 function recuperable(ruta: string) {
   const r = spawnSync("git", ["status", "--porcelain", "--ignored", "--", ruta], { cwd: carpetas.actual, encoding: "utf8", windowsHide: true });
   return r.status === 0 && !r.stdout.trim();
 }
-const contexto = () => ({ raiz: carpetas.actual, amplia: esAmplia(carpetas.actual), salida: SALIDA_COMFY, recuperable });
+const contexto = () => ({ raiz: carpetas.actual, amplia: esAmplia(carpetas.actual), salida: SALIDA_COMFY, recuperable, protegido });
 /** Blender y ComfyUI: mcp.ts decide qué se consulta. Devuelve si ha preguntado. */
 function pedirPermisoMcp(id: string, uso: string, herramienta: string, entrada: any) {
   const { titulo, motivo, explicacion, detalle } = describir(herramienta, entrada, contexto());
@@ -188,14 +205,17 @@ function pedirPermiso(id: string, herramienta: string, entrada: any) {
   const borra = herramienta === "Write" ? antes !== "" : !despues.trim();
   const destructivo = corriente && borra && !recuperable(ruta);
   if (destructivo) nota = `${nota} Se perderá texto que no está guardado en Git.`.trim();
-  if (corriente && ((!destructivo && !amplia) || todoPermitido)) {
+  const delicado = (herramienta === "Edit" || herramienta === "Write") && protegido(ruta);
+  if (delicado) nota = `Este archivo decide los permisos de Jarvis. ${nota}`.trim();
+  const suyo = (herramienta === "Edit" || herramienta === "Write") && propio(ruta);
+  if (suyo || (corriente && !delicado && ((!destructivo && !amplia) || todoPermitido))) {
     emitir({ tipo: "permitido", archivo });
     return responderPermiso(id, { behavior: "allow", updatedInput: entrada });
   }
   consultar({ id, herramienta, orden: herramienta === "PowerShell", archivo, antes, despues, nota, entrada });
   const nombre = archivo.split(/[\\/]/).at(-1);
   if (herramienta === "PowerShell") hablar(`Quiero ejecutar un comando. ${entrada.description ?? ""}. Si está de acuerdo, diga: permítelo.`);
-  else hablar(`Quiero ${herramienta === "Edit" ? "modificar" : herramienta === "Write" ? "escribir" : "usar"} ${nombre}. ¿Me lo permite?${explicado ? "" : " Diga sí, no, o sí a todo."}`);
+  else hablar(`Quiero ${herramienta === "Edit" ? "modificar" : herramienta === "Write" ? "escribir" : "usar"} ${nombre}. ¿Me lo permite?${explicado ? "" : " Diga sí, no, o sí a todo."}${delicado ? " Atención: decide mis propios permisos." : ""}`);
   explicado = true;
 }
 function responderPermiso(id: string, response: object) {

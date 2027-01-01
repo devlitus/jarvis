@@ -147,7 +147,8 @@ Los ajustes, los registros de la voz y lo que genera ComfyUI se guardan en `~/.j
 Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de PowerShell sin preguntar; la conversación anota cada acción. Pide permiso para:
 
 - Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
-- Modificar la configuración (`.git`, `.claude`…) o archivos de fuera del proyecto.
+- Modificar los archivos de Jarvis que deciden estos permisos (`PROTEGIDOS`, en `interfaz/servidor.ts`), incluso después de un «sí a todo».
+- Modificar la configuración (`.git`, `.claude`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
 - Ejecutar los comandos destructivos de la lista `DESTRUCTIVOS`, en `interfaz/servidor.ts`: borrar archivos, descartar cambios de Git, `push --force`…
 
 El resto de los comandos los revisa el modo automático de Claude Code. La lista no lo cubre todo: un script o una llamada a .NET que borre archivos puede ejecutarse sin preguntar.
