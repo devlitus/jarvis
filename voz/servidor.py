@@ -23,7 +23,8 @@ from datos import DATOS
 
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ / "rapido"))
-PUERTO = 8765
+PUERTO = int(os.environ.get("JARVIS_PUERTO_VOZ", 8765))
+MODELO = Path(os.environ.get("JARVIS_MODELO_VOZ") or RAIZ / "modelo")  # la aplicación instalada lo guarda fuera del programa
 INACTIVIDAD_S = 15 * 60  # se cierra solo para no retener VRAM
 VRAM_MINIMA_GB = 4.5     # con menos memoria libre se usa la CPU
 MAX_CARACTERES = 6000
@@ -157,7 +158,7 @@ def cargar():
     if elegido.startswith("cuda"):
         import motor
 
-        modelo = motor.cargar(RAIZ / "modelo", elegido)
+        modelo = motor.cargar(MODELO, elegido)
 
         def generar(texto):
             for bloque in fragmentar(texto, MAX_BLOQUE):
@@ -167,7 +168,7 @@ def cargar():
         from qwen_tts import Qwen3TTSModel
 
         modelo = Qwen3TTSModel.from_pretrained(
-            str(RAIZ / "modelo"), device_map=elegido, dtype=torch.float32, attn_implementation="sdpa",
+            str(MODELO), device_map=elegido, dtype=torch.float32, attn_implementation="sdpa",
         )
         voz = modelo.create_voice_clone_prompt(ref_audio=REF_AUDIO, ref_text=REF_TEXTO)
 

@@ -16,7 +16,8 @@ from pathlib import Path
 from datos import DATOS
 
 RAIZ = Path(__file__).resolve().parent
-URL = "http://127.0.0.1:8765"
+URL = f"http://127.0.0.1:{os.environ.get('JARVIS_PUERTO_VOZ', '8765')}"
+PYTHON = os.environ.get("JARVIS_PYTHON_VOZ")  # lo define la aplicación instalada, que guarda el entorno fuera del programa
 MAX_COMPLETO = 400  # caracteres; en «auto», lo que pase de aquí se resume
 abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
@@ -72,8 +73,9 @@ def arrancar() -> None:
     (DATOS / "logs").mkdir(parents=True, exist_ok=True)
     with open(DATOS / "logs" / "servidor.log", "w", encoding="utf-8") as log:
         subprocess.Popen(
-            [str(RAIZ / "rapido/.venv/Scripts/python.exe"), str(RAIZ / "servidor.py")],
-            cwd=RAIZ, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            [PYTHON, "-B", str(RAIZ / "servidor.py")] if PYTHON
+            else [str(RAIZ / "rapido/.venv/Scripts/python.exe"), str(RAIZ / "servidor.py")],
+            cwd=DATOS, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
         )
 

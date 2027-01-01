@@ -4,7 +4,7 @@ import sys
 import urllib.error
 import urllib.request
 
-from hook_stop import DATOS, ajeno, arrancar
+from hook_stop import DATOS, URL, ajeno, arrancar
 
 if ajeno():
     sys.exit(0)
@@ -16,7 +16,7 @@ except (ValueError, AttributeError):
 
 try:
     urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
-        urllib.request.Request("http://127.0.0.1:8765/callar", json.dumps({"sesion": sesion}).encode(),
+        urllib.request.Request(f"{URL}/callar", json.dumps({"sesion": sesion}).encode(),
                                {"Content-Type": "application/json"}),
         timeout=2,
     ).close()
