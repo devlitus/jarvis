@@ -27,16 +27,17 @@ use crate::{
     escritorio::{COLUMNA, Zona, escala_texto, ocupada, pantalla},
 };
 
-/// Lado del lienzo: la figura, de 260 píxeles, con su resplandor. Debajo va el texto del consumo.
-const LIENZO: i32 = 364;
+/// Lado del lienzo: la figura, de 311 píxeles, con su resplandor. Debajo va el texto del consumo. No debe pasar de COLUMNA, que es
+/// lo que dejan libre los programas colocados a los lados.
+const LIENZO: i32 = 436;
 const PIE: i32 = 24;
 /// Lo mismo, retirada en la esquina.
 const LIENZO_PEQUENO: i32 = 168;
 /// Parte del lienzo que debe estar libre: la figura y lo más intenso de su resplandor.
-const VISIBLE: i32 = 308;
+const VISIBLE: i32 = 369;
 const MARGEN: i32 = 12;
 /// Radio de la figura, en el centro y en la esquina: el haz empieza en su borde.
-const RADIO: i32 = 118;
+const RADIO: i32 = 141;
 const RADIO_PEQUENO: i32 = 55;
 /// De la figura al panel, con ella en el centro: el tramo de haz que queda a la vista.
 const SEPARACION: i32 = 166;
