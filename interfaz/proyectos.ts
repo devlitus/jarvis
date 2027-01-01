@@ -34,18 +34,19 @@ function validar(ruta: string) {
 }
 
 /* ---------- Nombres ---------- */
-/** «Mi proyecto», «miProyecto» y «mi-proyecto» dan las mismas palabras, sin tildes ni mayúsculas. */
+/** «Mis proyectos», «miProyecto» y «mi-proyecto» dan las mismas palabras, sin tildes, mayúsculas ni la «s» final, que al dictar baila. */
 const palabras = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "")
   .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
-  .toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-/** Las que se llaman así o, si no, las que empiezan igual o contienen todas las palabras. */
+  .toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(p => p.replace(/(?<=.)s$/, ""));
+/** Las que se llaman así y las que empiezan igual o contienen todas las palabras. */
 function coincidentes(pedido: string, carpetas: string[]) {
   const buscadas = palabras(pedido), junto = buscadas.join("");
-  if (!junto) return [];
+  if (!junto) return { iguales: [], parecidas: [] };
   const con = carpetas.map(ruta => ({ ruta, suyas: palabras(basename(ruta)) }));
-  const iguales = con.filter(c => c.suyas.join("") === junto);
-  return (iguales.length ? iguales
-    : con.filter(c => c.suyas.join("").startsWith(junto) || buscadas.every(b => c.suyas.some(s => s.startsWith(b))))).map(c => c.ruta);
+  return {
+    iguales: con.filter(c => c.suyas.join("") === junto).map(c => c.ruta),
+    parecidas: con.filter(c => c.suyas.join("").startsWith(junto) || buscadas.every(b => c.suyas.some(s => s.startsWith(b)))).map(c => c.ruta),
+  };
 }
 function subcarpetas(de: string) {
   try { return readdirSync(de, { withFileTypes: true }).filter(e => e.isDirectory() || e.isSymbolicLink()).map(e => join(de, e.name)).filter(esCarpeta); }
@@ -70,11 +71,13 @@ export function resolverProyecto(pedido: string, recientes: string[]) {
   if (isAbsolute(p)) halladas = [validar(p)];
   else {
     const locales = recientes.filter(r => LOCAL.test(r));
-    let candidatas = coincidentes(p, locales.filter(esCarpeta));
+    const conocidas = coincidentes(p, locales.filter(esCarpeta));
+    let candidatas = conocidas.iguales;
     if (!candidatas.length) {
-      // Junto a las recientes y en la raíz de sus discos.
+      // Junto a las recientes y en la raíz de sus discos. Un nombre exacto gana a una reciente que solo se parezca.
       const madres = new Set(locales.flatMap(r => [dirname(resolve(r)), parse(resolve(r)).root]));
-      candidatas = coincidentes(p, [...new Set([...madres].flatMap(subcarpetas))]);
+      const demas = coincidentes(p, [...new Set([...madres].flatMap(subcarpetas))]);
+      candidatas = [demas.iguales, conocidas.parecidas, demas.parecidas].find(l => l.length) ?? [];
     }
     halladas = validas(candidatas);
   }
