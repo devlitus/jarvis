@@ -41,6 +41,7 @@ import { describir, prepararMcp, separar, SERVIDORES, type Servidor } from "./mc
 import { Memoria } from "./memoria.ts";
 import * as preparacion from "./preparacion.ts";
 import { Consumo } from "./uso.ts";
+import { esRepositorio, raizDe } from "./worktrees.ts";
 
 const { INSTALADO, programas } = preparacion;
 const AQUI = import.meta.dirname;
@@ -161,7 +162,7 @@ function transcribir(audio: Buffer) {
 
 /* ---------- Permisos ---------- */
 // Deciden qué se consulta y qué cuenta como un «sí»: cambiarlos se consulta siempre, salvo tras un «sí a todo».
-const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "carpetas.ts", "cuentas.ts", "preparacion.ts", "modelos.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts"].map(a => join(AQUI, a));
+const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "carpetas.ts", "cuentas.ts", "worktrees.ts", "preparacion.ts", "modelos.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts"].map(a => join(AQUI, a));
 function protegido(ruta: string) {
   const real = cuentas.rutaReal(ruta);
   return PROTEGIDOS.some(a => relative(cuentas.rutaReal(a), real) === "");
@@ -190,11 +191,17 @@ function copiar(ruta: string, relativa: string) {
   copyFileSync(ruta, destino);
   for (const vieja of readdirSync(COPIAS).filter(n => /^\d{4}-\d\d-\d\dT/.test(n)).sort().slice(0, -MAXIMO_COPIAS)) rmSync(join(COPIAS, vieja), { recursive: true, force: true });
 }
+// Órdenes de Git que pierden trabajo, incorporan cambios a una rama o quitan un worktree.
+const GIT_CONSULTADO = [
+  "clean *", "reset *", "restore *", "checkout *", "rm *", "branch -D *", "stash drop*", "stash clear*",
+  "push *--force*", "push -f*", "push * -f*", "push *--delete*",
+  "merge *", "cherry-pick *", "rebase *", "pull *", "am *", "apply *", "worktree remove *", "worktree prune*", "branch -d *", "branch -f *",
+  "update-ref *", "switch -C *", "switch --discard-changes*", "switch -f*",
+];
 // Comandos que se consultan siempre, aunque el modo automático los dé por buenos. Valen también sus alias y los encadenados.
 const DESTRUCTIVOS = [
   "Remove-Item *", "Clear-Content *", "Clear-RecycleBin *", "Format-Volume *", "cmd *",
-  "git clean *", "git reset *", "git restore *", "git checkout *", "git rm *", "git branch -D *", "git stash drop*", "git stash clear*",
-  "git push *--force*", "git push -f*", "git push * -f*", "git push *--delete*",
+  ...GIT_CONSULTADO.flatMap(o => [`git ${o}`, `git -* ${o}`]), // la segunda, con opciones delante: -C, -c, --no-pager…
   "comfy *", // haría por otra vía lo que se consulta en sus herramientas
   ...["Set-Content", "Add-Content", "Out-File", "Copy-Item", "Move-Item", "Rename-Item"].flatMap(o => PROTEGIDOS.map(a => `${o} *${basename(a)}*`)),
   "Copy-Item *.jarvis*", "Move-Item *.jarvis*", // podrían llevar la memoria a un repositorio
@@ -205,7 +212,8 @@ const DESTRUCTIVOS = [
 const PROHIBIDOS = ["git add *.jarvis*", "git -C *.jarvis*", "git init *.jarvis*", "gh *.jarvis*"].map(orden => `PowerShell(${orden})`);
 /** El archivo está en Git y sin cambios pendientes: lo que se borre se puede recuperar. */
 function recuperable(ruta: string) {
-  const r = spawnSync("git", ["status", "--porcelain", "--ignored", "--", ruta], { cwd: carpetas.actual, encoding: "utf8", windowsHide: true });
+  const cwd = raizDe(ruta, carpetas.actual) ?? carpetas.actual; // la copia de un agente tiene su propio estado
+  const r = spawnSync("git", ["status", "--porcelain", "--ignored", "--", ruta], { cwd, encoding: "utf8", windowsHide: true });
   return r.status === 0 && !r.stdout.trim();
 }
 const contexto = () => ({ raiz: carpetas.actual, amplia: esAmplia(carpetas.actual), salida: SALIDA_COMFY, recuperable, protegido: (ruta: string) => protegido(ruta) || cuentas.esConfiguracion(ruta) });
@@ -241,7 +249,9 @@ function consultar(permiso: Permiso) {
 }
 function pedirPermiso(id: string, herramienta: string, entrada: any) {
   const ruta = resolve(carpetas.actual, String(entrada.file_path ?? entrada.path ?? "."));
-  const relativa = relative(carpetas.actual, ruta);
+  // En la copia de un agente valen las reglas del proyecto, contadas desde su raíz.
+  const copia = herramienta === "Edit" || herramienta === "Write" ? raizDe(ruta, carpetas.actual) : undefined;
+  const relativa = copia ? relative(copia, cuentas.rutaReal(ruta)) : relative(carpetas.actual, ruta);
   const fuera = relativa.startsWith("..") || /^[a-z]:/i.test(relativa);
   let antes = "", despues = "", nota = "";
   if (herramienta === "Edit") {
@@ -259,7 +269,7 @@ function pedirPermiso(id: string, herramienta: string, entrada: any) {
     if (entrada.run_in_background) nota = `Se ejecutará en segundo plano. ${nota}`.trim();
   } else despues = JSON.stringify(entrada, null, 2);
   if (fuera) nota = `Está fuera del proyecto. ${nota}`.trim();
-  const archivo = herramienta === "PowerShell" ? "un comando" : fuera ? ruta : relativa.replaceAll("\\", "/");
+  const archivo = herramienta === "PowerShell" ? "un comando" : fuera ? ruta : relativa.replaceAll("\\", "/") + (copia ? " (copia de un agente)" : "");
   const propia = herramienta === "Edit" || herramienta === "Write" ? delPrograma(ruta) : undefined;
   if (propia) {
     copiar(ruta, propia); // si falla, el cambio no se hace
@@ -290,9 +300,9 @@ function pedirPermiso(id: string, herramienta: string, entrada: any) {
 }
 /** Delegar no se consulta, salvo que el modelo sea superior al de la sesión. */
 function pedirEncargo(id: string, entrada: any) {
-  const e = revisar(entrada, MODELO);
+  const e = revisar(entrada, MODELO, esRepositorio(carpetas.actual));
   if ("rechazo" in e) return responderPermiso(id, { behavior: "deny", message: e.rechazo });
-  const detalle = `${e.nombre} (${e.modelo}, esfuerzo ${e.esfuerzo}): ${entrada.description ?? "encargo"}`;
+  const detalle = `${e.nombre} (${e.modelo}, esfuerzo ${e.esfuerzo})${entrada.isolation ? ", en su propia copia" : ""}: ${entrada.description ?? "encargo"}`;
   if (!e.caro) {
     emitir({ tipo: "encargo", detalle });
     return responderPermiso(id, { behavior: "allow", updatedInput: e.entrada });
@@ -376,7 +386,7 @@ function arrancarClaude() {
     "--agents", JSON.stringify(AGENTES),
     "--strict-mcp-config", "--mcp-config", mcp.config, // solo los de mcp.ts, aunque haya otros configurados
     // Los cambios de archivos y los MCP pasan siempre por el servidor, que decide cuáles se consultan con el usuario.
-    "--settings", JSON.stringify({ hooks: hooksDeVoz(), permissions: { deny: PROHIBIDOS, ask: ["Edit", "Write", "Agent", ...Object.keys(SERVIDORES).map(s => `mcp__${s}`), ...DESTRUCTIVOS] } }),
+    "--settings", JSON.stringify({ hooks: hooksDeVoz(), worktree: { baseRef: "head" }, /* las copias parten del HEAD local */ permissions: { deny: PROHIBIDOS, ask: ["Edit", "Write", "Agent", ...Object.keys(SERVIDORES).map(s => `mcp__${s}`), ...DESTRUCTIVOS] } }),
     // Los demás comandos los revisa el modo automático de Claude Code.
     "--permission-mode", "auto", "--permission-prompt-tool", "stdio",
     "--append-system-prompt", `${PERSONALIDAD}\n${INDICACIONES}\n${INDICACIONES_AGENTES}\n${memoria.indicaciones()}`,

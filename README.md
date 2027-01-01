@@ -281,6 +281,8 @@ Consultar, capturar, renderizar y generar con modelos locales no pide permiso. S
 
 Jarvis coordina y puede encargar trabajo a subagentes (ayudantes que resuelven un encargo aparte), en segundo plano, mientras se sigue conversando: `rapido` (Haiku, esfuerzo bajo), `tecnico` (Sonnet, medio) y `experto` (Opus, alto), definidos en `interfaz/agentes.ts`. La conversación anota cada encargo. El coordinador usa Opus 5.6 con esfuerzo medio (`JARVIS_MODELO` y `JARVIS_ESFUERZO`). Si un encargo usa un modelo superior al suyo, pide permiso. Los subagentes siguen las mismas reglas de permisos y consumen cuota de la suscripción.
 
+En un repositorio, un encargo que modifique archivos puede hacerse en un worktree (una copia de trabajo con su propia rama, en `.claude\worktrees`), para que varios agentes no se pisen. La copia parte del último commit local, sin lo que esté sin confirmar, y el agente deja ahí su commit. Editar dentro de la copia sigue las reglas del proyecto; incorporar la rama o quitar la copia se pregunta siempre.
+
 Dictar o escribir no los interrumpe; el mensaje espera a que Jarvis termine la frase en curso. «Callar» o Esc mientras Jarvis responde los cancela.
 
 ### Qué se lee
@@ -325,6 +327,7 @@ interfaz/
   servidor.ts         Une la página, el dictado, Claude y la voz
   memoria.ts          Notas y conversaciones guardadas
   agentes.ts          Subagentes: modelo y esfuerzo de cada uno
+  worktrees.ts        Copias de trabajo de Git para los subagentes
   adjuntos.ts         Valida y guarda los archivos que se envían a Claude
   preparacion.ts      Localiza los programas y, instalado, descarga lo que falte
   modelos.ts          Modelos que se descargan, con su versión y su hash
