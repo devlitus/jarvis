@@ -9,7 +9,7 @@ const NOTAS: Record<string, string> = {
   resumen: "Lee solo una o dos frases de cada respuesta.",
   completo: "Lee toda la respuesta, salvo código y tablas.",
 };
-const HERRAMIENTAS: Record<string, string> = { Read: "Leyendo un archivo", Glob: "Buscando archivos", Grep: "Buscando en el proyecto", Edit: "Preparando un cambio", Write: "Preparando un archivo", PowerShell: "Preparando un comando" };
+const HERRAMIENTAS: Record<string, string> = { Read: "Leyendo un archivo", Glob: "Buscando archivos", Grep: "Buscando en el proyecto", Edit: "Preparando un cambio", Write: "Preparando un archivo", PowerShell: "Preparando un comando", ToolSearch: "Buscando herramientas" };
 const LETRAS_POR_SEGUNDO = 17.3; // ritmo medido de la voz: sirve para iluminar las palabras a su paso
 const ESPERA_VOZ_MS = 30_000;
 
@@ -59,7 +59,7 @@ function avisar(texto: string) {
 /* ---------- Piezas ---------- */
 type Pieza = { situacion: "cargando" | "lista" | "error"; detalle: string };
 const piezas: Record<string, Pieza> = { micro: { situacion: "cargando", detalle: "Pedirá permiso la primera vez" } };
-const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", voz: "Voz" };
+const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", voz: "Voz", blender: "Blender", comfyui: "ComfyUI" };
 function pintarPiezas() {
   $("piezas").replaceChildren(...Object.keys(NOMBRES).filter(k => piezas[k]).map(k => {
     const li = document.createElement("li"), detalle = document.createElement("span");
@@ -191,12 +191,12 @@ eventos.onmessage = m => {
   if (e.tipo === "ejecutado") anotar("yo", `${e.bien ? "Ejecutado" : "Sin éxito"}: ${e.orden}`);
   if (e.tipo === "permiso-resuelto") resolverPermiso(e.id);
   if (e.tipo === "respuesta") alResponder(e);
-  if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? "Trabajando");
+  if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? (/^mcp__(blender|comfyui)__/.test(e.herramienta) ? `Usando ${NOMBRES[e.herramienta.split("__")[1]]}` : "Trabajando"));
 };
-eventos.onerror = () => { for (const k of ["oido", "claude", "voz"]) situar(k, "error", "Sin conexión con el servidor"); };
+eventos.onerror = () => { for (const k of ["oido", "claude", "voz", "blender", "comfyui"]) situar(k, "error", "Sin conexión con el servidor"); };
 
 /* ---------- Permisos ---------- */
-type Permiso = { id: string; herramienta: string; archivo: string; antes: string; despues: string; nota: string };
+type Permiso = { id: string; herramienta: string; archivo: string; antes: string; despues: string; nota: string; orden: boolean; titulo?: string };
 const permisos: Permiso[] = [];
 const REPETICIONES = 2; // veces que vuelve a preguntar antes de esperar en silencio
 let dudas = 0;
@@ -224,12 +224,12 @@ function pintarCambio(antes: string, despues: string) {
 }
 function tituloPermiso() {
   const p = permisos[0];
-  const orden = p.herramienta === "PowerShell";
-  const accion = orden ? "Ejecutar" : p.herramienta === "Edit" || p.antes ? "Modificar" : p.herramienta === "Write" ? "Crear" : p.herramienta;
+  if (p.titulo) return p.titulo;
+  const accion = p.orden ? "Ejecutar" : p.herramienta === "Edit" || p.antes ? "Modificar" : p.herramienta === "Write" ? "Crear" : p.herramienta;
   return `${accion} ${p.archivo}`;
 }
 function mostrarPermiso(aviso = "") {
-  const p = permisos[0], orden = p.herramienta === "PowerShell";
+  const p = permisos[0], orden = p.orden;
   poner("permiso", "Necesito su permiso", tituloPermiso());
   const ayuda = orden ? "Diga «permítelo» o «no»." : "Diga «sí», «no», «sí a todo», o «no» y lo que prefiera.";
   $("cambio-nota").textContent = [aviso, p.nota, ayuda].filter(Boolean).join(" ");
@@ -253,7 +253,7 @@ async function decidir(permitir: boolean, mensaje = "", todo = false) {
   if (!r) avisar("No he podido enviar su decisión. ¿Sigue en marcha el servidor de la interfaz?");
 }
 async function contestarPermiso(texto: string) {
-  const p = permisos[0], comando = p.herramienta === "PowerShell", respuesta = interpretar(texto, comando);
+  const p = permisos[0], comando = p.orden, respuesta = interpretar(texto, comando);
   if (respuesta === "si" || respuesta === "todo") return decidir(true, "", respuesta === "todo");
   if (respuesta === "no") return decidir(false);
   if (respuesta === "correccion") return decidir(false, texto);

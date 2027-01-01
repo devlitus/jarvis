@@ -163,6 +163,12 @@ Arrastre un archivo a cualquier parte de la ventana o cópielo en el Explorador 
 - El contenido que Claude lee se envía a Anthropic y puede quedar en el historial local de Claude Code.
 - Un archivo ajeno puede contener instrucciones ocultas, y Claude aplica cambios y ejecuta comandos no destructivos sin preguntar. Añada solo archivos de confianza.
 
+#### Blender y ComfyUI
+
+Jarvis usa estos dos servidores MCP (programas que ofrecen herramientas a Claude) y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis lo muestra en «Comprobación» y sigue funcionando.
+
+Consultar, capturar, renderizar y generar con modelos locales no pide permiso. Sí lo piden, y exigen un «permítelo»: ejecutar código en Blender, instalar o descargar, gastar créditos, detener ComfyUI y sobrescribir archivos sin copia en Git. La lista completa está en `interfaz/mcp.ts`; lo que no figure en ella también se consulta.
+
 ### Qué se lee
 
 Lo decide el archivo `voz/MODO`, que contiene una sola palabra. Se consulta en cada respuesta, así que no hace falta reiniciar nada.
