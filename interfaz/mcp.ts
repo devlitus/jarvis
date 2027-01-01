@@ -87,6 +87,8 @@ const ACCIONES: Record<Servidor, Record<string, Accion>> = {
     colocar: { titulo: e => `Colocar una ventana ${LADOS(e)}`.trim() },
     interfaz: { titulo: e => e.forma === "compacta" ? "Cerrar la interfaz ampliada" : "Abrir la interfaz ampliada" },
     dejar_solo: consulta("Minimizar las demás ventanas"),
+    // El servidor decide antes si se consulta: a una carpeta reciente se cambia sin preguntar.
+    proyecto: { titulo: e => con("Cambiar de proyecto", corto(e.nombre)), motivo: "Podré modificar sus archivos sin preguntar." },
   },
   blender: {
     execute_blender_code: { titulo: "Ejecutar código en Blender", motivo: CODIGO },

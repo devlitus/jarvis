@@ -31,6 +31,8 @@ export class Carpetas {
     const ultima = this.#recientes[0];
     this.actual = ultima && esCarpeta(ultima) ? ultima : inicial; // la última puede estar en un disco desconectado
   }
+  /** Las últimas abiertas, incluida la actual si se ha llegado a ella abriéndola. */
+  get recientes() { return [...this.#recientes]; }
   abrir(ruta: string) {
     if (!esCarpeta(ruta)) throw new Error("No encuentro esa carpeta");
     this.actual = resolve(ruta);
