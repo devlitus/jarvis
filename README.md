@@ -142,18 +142,31 @@ En una carpeta muy amplia (un disco entero, la del usuario o las del sistema) pr
 
 Los ajustes, los registros de la voz y lo que genera ComfyUI se guardan en `~/.jarvis`. Para usar otra ubicación, defina `JARVIS_DATOS`.
 
+#### Memoria
+
+Es común a todas las carpetas y se guarda en `~/.jarvis/memoria`, sin cifrar, hasta que la borre:
+
+- `notas.md`: decisiones y pendientes. Jarvis las anota en el momento y las lee al empezar cada conversación.
+- `conversaciones/`: cada conversación mantenida a través de Jarvis, íntegra. Solo las consulta cuando las notas no bastan. De los adjuntos se guarda el nombre, no una copia.
+
+La memoria es solo local y no debe subirse a ningún repositorio: un `.gitignore` en `~/.jarvis` hace que Git la ignore, y Jarvis tiene prohibido añadirla con sus comandos.
+
+Para borrar conversaciones, pídaselo: la orden se muestra en pantalla para que la confirme. Las sesiones de Claude Code en terminal no se guardan aquí. Lo que Jarvis lee de la memoria se envía a Anthropic, como el resto de la conversación.
+
 #### Permisos
 
 Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de PowerShell sin preguntar; la conversación anota cada acción. Pide permiso para:
 
 - Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
 - Modificar los archivos de Jarvis que deciden estos permisos (`PROTEGIDOS`, en `interfaz/servidor.ts`), incluso después de un «sí a todo».
-- Modificar la configuración (`.git`, `.claude`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
+- Modificar la configuración (`.git`, `.claude`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.jarvis/memoria/notas.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
 - Ejecutar los comandos destructivos de la lista `DESTRUCTIVOS`, en `interfaz/servidor.ts`: borrar archivos, descartar cambios de Git, `push --force`…
 
 El resto de los comandos los revisa el modo automático de Claude Code. La lista no lo cubre todo: un script o una llamada a .NET que borre archivos puede ejecutarse sin preguntar.
 
-En esos casos la ventana muestra el cambio o la orden completa, lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
+Los demás archivos del programa de Jarvis (`interfaz/` y `voz/`) los modifica sin preguntar, aunque no estén en Git y aunque haya otra carpeta abierta. Antes guarda una copia en `~/.jarvis/copias`, en una carpeta con la fecha y la hora (en UTC); para volver atrás, cópiela sobre el archivo. Conserva las 300 últimas. Los cambios hechos con comandos no dejan copia.
+
+Cuando pide permiso, la ventana muestra el cambio o la orden completa, lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
 
 - «Sí», «vale», «te doy permiso»: aprueba ese cambio.
 - «Sí a todo»: aprueba también los demás cambios destructivos de archivos del proyecto hasta que termine de responder. No incluye los comandos destructivos, la configuración (`.git`, `.claude`…) ni lo que esté fuera del proyecto.
@@ -220,6 +233,7 @@ Revise `servidor.log` (salida del servidor) y `metricas.jsonl` (tiempos y errore
 CLAUDE.md             Personalidad e instrucciones de voz para Claude
 interfaz/
   servidor.ts         Une la página, el dictado, Claude y la voz
+  memoria.ts          Notas y conversaciones guardadas
   adjuntos.ts         Valida y guarda los archivos que se envían a Claude
   web/                Página: retrato de Jarvis y conversación
   src-tauri/          Ventana de escritorio

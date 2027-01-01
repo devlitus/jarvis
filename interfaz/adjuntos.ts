@@ -64,6 +64,10 @@ export class Adjuntos {
     rmSync(adjunto.ruta, { force: true });
     return true;
   }
+  /** Nombres de los adjuntos pendientes, para la memoria: de ellos no se guarda copia. */
+  nombres(ids: string[]) {
+    return [...new Set(ids)].flatMap(id => this.#pendientes.get(id)?.nombre ?? []);
+  }
   /** Añade al mensaje las rutas de sus adjuntos. Las copias se conservan: el usuario puede seguir preguntando por ellas. */
   acompanar(texto: string, ids: string[]) {
     if (!ids.length) return texto;

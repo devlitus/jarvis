@@ -15,22 +15,24 @@
  * POST /ajustes     {"modo": "auto|resumen|completo", "voz": true|false}
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { Adjuntos, MAXIMO_BYTES, Rechazo } from "./adjuntos.ts";
 import { Carpetas, DATOS, elegirCarpeta, esAmplia } from "./carpetas.ts";
 import { describir, prepararMcp, separar, SERVIDORES, type Servidor } from "./mcp.ts";
+import { Memoria } from "./memoria.ts";
 
 const AQUI = import.meta.dirname;
 const VOZ = join(AQUI, "../voz"); // programa de la voz
 const DATOS_VOZ = join(DATOS, "voz"); // sus ajustes
 const SALIDA_COMFY = join(DATOS, "comfyui");
 const carpetas = new Carpetas(join(AQUI, ".."));
+const memoria = new Memoria(DATOS);
 const PUERTO = Number(process.env.JARVIS_PUERTO ?? 8770);
 const URL_VOZ = "http://127.0.0.1:8765";
 const MODELO = process.env.JARVIS_MODELO ?? "sonnet";
@@ -128,9 +130,26 @@ function protegido(ruta: string) {
 function propio(ruta: string) {
   let real = ruta;
   try { real = realpathSync.native(ruta); } catch { /* todavía no existe */ }
-  if (relative(join(DATOS, "voz", "MODO"), real) === "") return true;
+  if ([join(DATOS, "voz", "MODO"), memoria.notas].some(a => relative(a, real) === "")) return true;
   // Solo <proyecto>\memory\<nota>.md dentro de ~/.claude/projects.
   return /^(?!\.\.|[a-z]:)[^\\/]+[\\/]memory[\\/][^\\/]+\.md$/i.test(relative(join(homedir(), ".claude", "projects"), real));
+}
+/** Ruta dentro del programa de Jarvis, salvo su configuración y lo protegido. Lo demás lo modifica sin preguntar. */
+function delPrograma(ruta: string) {
+  const r = relative(join(AQUI, ".."), ruta);
+  return /^(interfaz|voz)[\\/]/i.test(r) && !r.split(/[\\/]/).some(p => p.startsWith(".")) && !protegido(ruta) ? r : undefined;
+}
+const COPIAS = join(DATOS, "copias"), MAXIMO_COPIAS = 300;
+/** Guarda el archivo como está antes de cambiarlo, para poder volver atrás aunque Jarvis deje de arrancar. */
+function copiar(ruta: string, relativa: string) {
+  if (!existsSync(ruta)) return;
+  mkdirSync(COPIAS, { recursive: true });
+  let nombre = new Date().toISOString().replace(/[:.]/g, "-");
+  while (existsSync(join(COPIAS, nombre))) nombre += "b";
+  const destino = join(COPIAS, nombre, relativa);
+  mkdirSync(dirname(destino), { recursive: true });
+  copyFileSync(ruta, destino);
+  for (const vieja of readdirSync(COPIAS).filter(n => /^\d{4}-\d\d-\d\dT/.test(n)).sort().slice(0, -MAXIMO_COPIAS)) rmSync(join(COPIAS, vieja), { recursive: true, force: true });
 }
 // Comandos que se consultan siempre, aunque el modo automático los dé por buenos. Valen también sus alias y los encadenados.
 const DESTRUCTIVOS = [
@@ -139,8 +158,11 @@ const DESTRUCTIVOS = [
   "git push *--force*", "git push -f*", "git push * -f*", "git push *--delete*",
   "comfy *", // haría por otra vía lo que se consulta en sus herramientas
   ...["Set-Content", "Add-Content", "Out-File", "Copy-Item", "Move-Item", "Rename-Item"].flatMap(o => PROTEGIDOS.map(a => `${o} *${basename(a)}*`)),
+  "Copy-Item *.jarvis*", "Move-Item *.jarvis*", // podrían llevar la memoria a un repositorio
   ...PROTEGIDOS.map(a => `*>*${basename(a)}*`), // redirecciones
 ].map(orden => `PowerShell(${orden})`);
+// La memoria del usuario no sale del equipo: estos comandos se rechazan sin preguntar.
+const PROHIBIDOS = ["git add *.jarvis*", "git -C *.jarvis*", "git init *.jarvis*", "gh *.jarvis*"].map(orden => `PowerShell(${orden})`);
 /** El archivo está en Git y sin cambios pendientes: lo que se borre se puede recuperar. */
 function recuperable(ruta: string) {
   const r = spawnSync("git", ["status", "--porcelain", "--ignored", "--", ruta], { cwd: carpetas.actual, encoding: "utf8", windowsHide: true });
@@ -197,6 +219,12 @@ function pedirPermiso(id: string, herramienta: string, entrada: any) {
   } else despues = JSON.stringify(entrada, null, 2);
   if (fuera) nota = `Está fuera del proyecto. ${nota}`.trim();
   const archivo = herramienta === "PowerShell" ? "un comando" : fuera ? ruta : relativa.replaceAll("\\", "/");
+  const propia = herramienta === "Edit" || herramienta === "Write" ? delPrograma(ruta) : undefined;
+  if (propia) {
+    copiar(ruta, propia); // si falla, el cambio no se hace
+    emitir({ tipo: "permitido", archivo });
+    return responderPermiso(id, { behavior: "allow", updatedInput: entrada });
+  }
   // La configuración (.git, .claude, .mcp.json…) y los comandos se consultan siempre.
   const corriente = (herramienta === "Edit" || herramienta === "Write") && !fuera && !relativa.split(/[\\/]/).some(p => p.startsWith("."));
   const amplia = esAmplia(carpetas.actual);
@@ -269,6 +297,7 @@ function arrancarClaude() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC)/.test(k)));
   Object.assign(env, { JARVIS_INTERFAZ: "1", JARVIS_DATOS: DATOS });
   mkdirSync(SALIDA_COMFY, { recursive: true });
+  memoria.preparar();
   const mcp = prepararMcp();
   for (const s of mcp.faltan) situar(s, "error", "No lo encuentro en este equipo");
   const p = spawn("claude", [
@@ -276,11 +305,11 @@ function arrancarClaude() {
     "--model", MODELO, "--tools", "Read,Glob,Grep,Edit,Write,PowerShell,ToolSearch", // ToolSearch carga las de MCP solo cuando hacen falta
     "--strict-mcp-config", "--mcp-config", mcp.config, // solo los de mcp.ts, aunque haya otros configurados
     // Los cambios de archivos y los MCP pasan siempre por el servidor, que decide cuáles se consultan con el usuario.
-    "--settings", JSON.stringify({ hooks: hooksDeVoz(), permissions: { ask: ["Edit", "Write", ...Object.keys(SERVIDORES).map(s => `mcp__${s}`), ...DESTRUCTIVOS] } }),
+    "--settings", JSON.stringify({ hooks: hooksDeVoz(), permissions: { deny: PROHIBIDOS, ask: ["Edit", "Write", ...Object.keys(SERVIDORES).map(s => `mcp__${s}`), ...DESTRUCTIVOS] } }),
     // Los demás comandos los revisa el modo automático de Claude Code.
     "--permission-mode", "auto", "--permission-prompt-tool", "stdio",
-    "--append-system-prompt", `${PERSONALIDAD}\n${INDICACIONES}`,
-    "--add-dir", adjuntos.carpeta, SALIDA_COMFY, // los adjuntos se leen sin preguntar: el usuario ya los ha elegido
+    "--append-system-prompt", `${PERSONALIDAD}\n${INDICACIONES}\n${memoria.indicaciones()}`,
+    "--add-dir", adjuntos.carpeta, SALIDA_COMFY, memoria.carpeta,// los adjuntos se leen sin preguntar: el usuario ya los ha elegido
     ...(sesion ? ["--resume", sesion] : []),
   ], { cwd: carpetas.actual, env, windowsHide: true });
   claude = p;
@@ -300,7 +329,8 @@ function arrancarClaude() {
         else situar(name, "error", "Su servidor MCP no ha arrancado");
       }
     } else if (m.type === "assistant") {
-      for (const b of m.message.content) if (b.type === "tool_use") {
+      for (const b of m.message.content) if (b.type === "text") memoria.anotar("Jarvis", b.text, carpetas.actual);
+      else if (b.type === "tool_use") {
         emitir({ tipo: "actividad", herramienta: b.name });
         if (b.name === "PowerShell") ordenes.set(b.id, String(b.input.command ?? ""));
         else if (separar(b.name)) ordenes.set(b.id, describir(b.name, b.input, contexto()).titulo);
@@ -364,6 +394,7 @@ function abrirCarpeta(ruta: string) {
   claude = undefined; // así su cierre no se toma por un fallo
   anterior?.kill();
   sesion = "";
+  memoria.nueva();
   situar("claude", "cargando", "Se inicia con el primer mensaje");
   emitir({ tipo: "carpeta", carpeta: carpetas.estado() });
 }
@@ -473,7 +504,9 @@ const servidor = createServer(async (req, res) => {
       const texto = String(datos.texto ?? "").trim();
       const ids = Array.isArray(datos.adjuntos) ? datos.adjuntos.map(String) : [];
       if (!texto && !ids.length) return responder(res, 400, { error: "Mensaje vacío" });
+      const nombres = adjuntos.nombres(ids); // antes de enviarlos: después dejan de estar pendientes
       preguntar(adjuntos.acompanar(texto, ids));
+      memoria.anotar("Usuario", [texto, ...nombres.map(n => `Adjunto: «${n}»`)].filter(Boolean).join("\n"), carpetas.actual);
       return responder(res, 202, { ok: true });
     }
     if (ruta === "/quitar") {
