@@ -281,7 +281,7 @@ Abra la conversación, arrastre un archivo a cualquier parte de la ventana o có
 
 #### Blender y ComfyUI
 
-Además del suyo, Jarvis usa estos dos servidores MCP y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis lo muestra en «Comprobación» y sigue funcionando.
+Además del suyo, Jarvis usa estos dos servidores MCP y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis sigue funcionando; «Comprobación» no lo muestra, pero puede preguntárselo.
 
 Consultar, capturar, renderizar y generar con modelos locales no pide permiso. Sí lo piden, y exigen un «permítelo»: ejecutar código en Blender, instalar o descargar, gastar créditos, detener ComfyUI y sobrescribir archivos sin copia en Git. La lista completa está en `interfaz/mcp.ts`; lo que no figure en ella también se consulta.
 

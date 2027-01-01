@@ -117,10 +117,11 @@ setInterval(() => {
 type Pieza = { situacion: "cargando" | "lista" | "error"; detalle: string };
 const piezas: Record<string, Pieza> = { micro: { situacion: "cargando", detalle: "Pedirá permiso la primera vez" } };
 const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", agentes: "Agentes", voz: "Voz", blender: "Blender", comfyui: "ComfyUI", escritorio: "Ventanas" };
+const VISIBLES = ["micro", "oido", "claude", "agentes"]; // las que muestra «Comprobación»
 let sesion = { falta: false, entrando: false }; // de Claude, en la cuenta que se usa
 const entrar = () => { pedir("/sesion", "{}").catch(() => {}); };
 function pintarPiezas() {
-  $("piezas").replaceChildren(...Object.keys(NOMBRES).filter(k => piezas[k]).map(k => {
+  $("piezas").replaceChildren(...VISIBLES.filter(k => piezas[k]).map(k => {
     const li = document.createElement("li"), detalle = document.createElement("span");
     li.className = piezas[k].situacion;
     li.textContent = NOMBRES[k];
