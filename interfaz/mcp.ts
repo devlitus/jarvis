@@ -85,6 +85,7 @@ const ACCIONES: Record<Servidor, Record<string, Accion>> = {
     abrir: { titulo: e => `${con("Abrir", corto(e.que))} ${LADOS(e)}`.trim() },
     ventanas: consulta("Consultar las ventanas abiertas"),
     colocar: { titulo: e => `Colocar una ventana ${LADOS(e)}`.trim() },
+    interfaz: { titulo: e => e.forma === "compacta" ? "Cerrar la interfaz ampliada" : "Abrir la interfaz ampliada" },
     dejar_solo: consulta("Minimizar las demás ventanas"),
   },
   blender: {

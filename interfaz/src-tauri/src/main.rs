@@ -118,13 +118,24 @@ fn mostrar_error(mensaje: &str) {
     unsafe { MessageBoxW(std::ptr::null_mut(), texto.as_ptr(), titulo.as_ptr(), MB_ICONERROR) };
 }
 
-/// Trae al frente la conversación.
+/// Trae al frente la conversación, a pantalla completa y sin marco.
 pub fn mostrar(app: &AppHandle) {
     if let Some(ventana) = app.get_webview_window("principal") {
+        if !ventana.is_fullscreen().unwrap_or(false) {
+            let _ = ventana.set_fullscreen(true); // antes de mostrarla, para que no se la vea crecer
+        }
         let _ = ventana.show();
         let _ = ventana.unminimize();
         let _ = ventana.set_focus();
         let _ = ventana.eval("window.mostrada?.(true)");
+    }
+}
+
+/// Oculta la conversación: queda la figura. La página sigue en marcha.
+fn esconder(app: &AppHandle) {
+    if let Some(ventana) = app.get_webview_window("principal") {
+        let _ = ventana.hide();
+        let _ = ventana.eval("window.mostrada?.(false)");
     }
 }
 
@@ -160,8 +171,11 @@ fn main() {
         return escritorio::atender();
     }
     let resultado = tauri::Builder::default()
-        // Debe ser el primer complemento: una segunda ejecución solo trae la ventana al frente.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| mostrar(app)))
+        // Debe ser el primer complemento: una segunda ejecución solo trae la ventana al frente o, con --compactar, la oculta.
+        // Así la abre y la cierra escritorio.ts cuando el usuario lo pide de palabra.
+        .plugin(tauri_plugin_single_instance::init(|app, argumentos, _| {
+            if argumentos.iter().any(|a| a == "--compactar") { esconder(app) } else { mostrar(app) }
+        }))
         .setup(|app| {
             let servidor = match arrancar_servidor() {
                 Ok(servidor) => servidor,
@@ -198,13 +212,12 @@ fn main() {
                     }
                 })
                 .build()?;
-            // Cerrarla solo la oculta: se sale desde el icono junto al reloj.
-            let esta = principal.clone();
+            // Cerrarla (no tiene botones, pero sirve Alt+F4) solo la oculta: se sale desde el icono junto al reloj.
+            let esta = app.handle().clone();
             principal.on_window_event(move |e| {
                 if let WindowEvent::CloseRequested { api, .. } = e {
                     api.prevent_close();
-                    let _ = esta.hide();
-                    let _ = esta.eval("window.mostrada?.(false)");
+                    esconder(&esta);
                 }
             });
             crear_icono(app.handle())?;

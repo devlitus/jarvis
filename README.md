@@ -154,13 +154,14 @@ Es una aplicación de escritorio hecha con Tauri 2, que muestra páginas web loc
 Tiene dos formas, que se relevan:
 
 - **Interfaz compacta:** solo la figura de Jarvis, en el centro del escritorio. Es la habitual.
-- **Interfaz ampliada:** la ventana con la conversación, los archivos y los ajustes. Mientras está abierta, la figura se oculta; al cerrarla o minimizarla, vuelve.
+- **Interfaz ampliada:** la conversación, los archivos y los ajustes, a pantalla completa y sin marco ni botones de ventana. Mientras está abierta, la figura se oculta; al cerrarla, vuelve.
 
 El color de la figura indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso.
 
 - **Hablar:** mantenga pulsada la tecla Control derecha desde cualquier programa y suéltela para enviar. Si pulsa otra tecla a la vez, se toma por una combinación y no se envía nada. Hablar también interrumpe a Jarvis.
 - **Panel:** los permisos, los errores y los dictados dudosos aparecen junto a la figura, con botones, y se retiran al resolverse. También salen con la interfaz ampliada abierta.
-- **Abrir la ampliada:** desde el icono junto al reloj, que también permite salir. Cerrarla no cierra Jarvis.
+- **Abrir la ampliada:** pídaselo a Jarvis o use el icono junto al reloj, que también permite salir.
+- **Cerrar la ampliada:** pídaselo a Jarvis o pulse Alt+F4. Cerrarla no cierra Jarvis.
 - **Sitio:** si una ventana ocupa el centro, a pantalla completa o no, la figura se retira en pequeño a la esquina inferior derecha y vuelve cuando queda libre. Los clics la atraviesan.
 
 La figura no lleva fondo: el negro es el del escritorio. Si usa otro fondo, se verá detrás. Solo se usa la pantalla principal.

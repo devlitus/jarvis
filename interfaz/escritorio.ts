@@ -34,6 +34,14 @@ function ordenar(orden: object) {
     p.stdin.end(JSON.stringify(orden));
   });
 }
+/** Una segunda ejecución del programa pasa el aviso a la que está en marcha y termina: src-tauri/src/main.rs. */
+function relevar(ampliada: boolean) {
+  return new Promise<void>((bien, mal) => {
+    const p = spawn(EXE!, [ampliada ? "--ampliar" : "--compactar"], { windowsHide: true, timeout: 10_000, stdio: "ignore" });
+    p.on("error", mal);
+    p.on("close", codigo => codigo === 0 ? bien() : mal(new Error("No he podido cambiar de interfaz")));
+  });
+}
 const listar = async (): Promise<Ventana[]> => (await ordenar({ orden: "ventanas" })).ventanas;
 
 /* ---------- Qué se puede abrir ---------- */
@@ -143,6 +151,15 @@ const HERRAMIENTAS: Record<string, Herramienta> = {
     description: "Lleva una ventana a la izquierda o a la derecha de la figura: «ponlo a la izquierda». No mueva las que el usuario haya abierto por su cuenta, salvo que lo pida.",
     inputSchema: { type: "object", properties: { ventana: VENTANA, lado: LADO } },
     usar: async ({ ventana, lado }) => situar(await elegir(ventana), ladoDe(lado)),
+  },
+  interfaz: {
+    description: "Abre la interfaz ampliada de Jarvis (conversación y ajustes, a pantalla completa) o la cierra y deja la compacta, que es solo la figura. Cerrarla no cierra Jarvis.",
+    inputSchema: { type: "object", required: ["forma"], properties: { forma: { type: "string", enum: ["ampliada", "compacta"] } } },
+    usar: async ({ forma }) => {
+      if (forma !== "ampliada" && forma !== "compacta") throw new Aviso("La forma es «ampliada» o «compacta».");
+      await relevar(forma === "ampliada");
+      return forma === "ampliada" ? "La interfaz ampliada está abierta." : "La interfaz ampliada está cerrada: queda la figura.";
+    },
   },
   dejar_solo: {
     description: "«Deja solo este»: minimiza todas las demás ventanas, sin cerrar ninguna. Solo cuando el usuario lo pida.",
