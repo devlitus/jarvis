@@ -134,6 +134,16 @@ powershell -ExecutionPolicy Bypass -File interfaz/accesos.ps1
 La primera vez pide permiso para el micrófono. Mantenga el espaciador, espere a leer «Le escucho», hable y suelte. Si algo falla, revise `interfaz/jarvis.log`.
 
 También funciona sin la ventana: `pnpm -C interfaz start` y <http://127.0.0.1:8770> en Chrome.
+#### Carpeta de trabajo
+
+Jarvis puede trabajar en cualquier carpeta. Se elige arriba a la izquierda, recuerda las últimas y al cambiar empieza una conversación nueva. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
+
+En una carpeta muy amplia (un disco entero, la del usuario o las del sistema) pregunta antes de cada cambio de archivos. En una sin Git pregunta más, porque lo que se borre no se puede recuperar.
+
+Los ajustes, los registros de la voz y lo que genera ComfyUI se guardan en `~/.jarvis`. Para usar otra ubicación, defina `JARVIS_DATOS`.
+
+#### Permisos
+
 Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de PowerShell sin preguntar; la conversación anota cada acción. Pide permiso para:
 
 - Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
@@ -171,7 +181,7 @@ Consultar, capturar, renderizar y generar con modelos locales no pide permiso. S
 
 ### Qué se lee
 
-Lo decide el archivo `voz/MODO`, que contiene una sola palabra. Se consulta en cada respuesta, así que no hace falta reiniciar nada.
+Lo decide el archivo `~/.jarvis/voz/MODO`, que contiene una sola palabra. Se consulta en cada respuesta, así que no hace falta reiniciar nada.
 
 | Modo | Qué lee |
 | --- | --- |
@@ -180,28 +190,28 @@ Lo decide el archivo `voz/MODO`, que contiene una sola palabra. Se consulta en c
 | `auto` | Enteras las respuestas de hasta 400 caracteres; de las demás, el resumen. Es el modo por defecto si no existe el archivo |
 
 ```powershell
-Set-Content voz/MODO auto
+Set-Content ~/.jarvis/voz/MODO auto
 ```
 
 La línea 🔊 la escribe Claude porque así lo pide `CLAUDE.md`, que también define el tono de las respuestas.
 
 ### Silenciar
 
-La voz calla mientras exista el archivo `voz/SILENCIO`, aunque esté vacío.
+La voz calla mientras exista el archivo `~/.jarvis/voz/SILENCIO`, aunque esté vacío.
 
 ```powershell
-New-Item voz/SILENCIO
+New-Item ~/.jarvis/voz/SILENCIO
 ```
 
 Para recuperarla:
 
 ```powershell
-Remove-Item voz/SILENCIO
+Remove-Item ~/.jarvis/voz/SILENCIO
 ```
 
 ### Si no suena
 
-Revise `voz/logs/servidor.log` (salida del servidor) y `voz/logs/metricas.jsonl` (tiempos y errores). Con el servidor en marcha, <http://127.0.0.1:8765/estado> muestra su estado.
+Revise `servidor.log` (salida del servidor) y `metricas.jsonl` (tiempos y errores), en `~/.jarvis/voz/logs/`. Con el servidor en marcha, <http://127.0.0.1:8765/estado> muestra su estado.
 
 ## Estructura
 
@@ -226,7 +236,7 @@ voz/
     uniones.py        Comprueba las uniones entre trozos de audio
 ```
 
-Git ignora lo que es local de cada equipo. Dentro de `voz/`: los entornos `.venv/`, `modelo/`, `ref/`, `logs/`, `muestras/`, `respaldo/`, `MODO` y `SILENCIO`. En la raíz: `.claude/settings.local.json`.
+Git ignora lo que es local de cada equipo. Dentro de `voz/`: los entornos `.venv/`, `modelo/`, `ref/`, `muestras/` y `respaldo/`. En la raíz: `.claude/settings.local.json`.
 
 ## Créditos
 

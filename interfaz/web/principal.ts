@@ -174,12 +174,18 @@ eventos.onmessage = m => {
     Object.assign(piezas, e.piezas);
     pintarPiezas();
     mostrarAjustes(e.ajustes);
+    mostrarCarpeta(e.carpeta);
     permisos.splice(0, Infinity, ...e.permisos);
     if (permisos.length) { esperando = true; mostrarPermiso(); }
     else if (escena.estado === "permiso") poner("reposo", "A la espera");
   }
   if (e.tipo === "pieza") situar(e.pieza, e.situacion, e.detalle);
   if (e.tipo === "voz") alSonar(e);
+  if (e.tipo === "carpeta") {
+    mostrarCarpeta(e.carpeta);
+    $("mensajes").replaceChildren(); // empieza una conversación nueva
+    poner("reposo", "A la espera", `Trabajo en ${e.carpeta.nombre}.`);
+  }
   if (e.tipo === "permiso") {
     permisos.push(e.permiso);
     if (!grabacion && permisos.length === 1) {
@@ -357,6 +363,26 @@ const ajustar = async (cambio: object) => mostrarAjustes(await (await pedir("/aj
 document.querySelectorAll<HTMLInputElement>("[name=modo]").forEach(r => { r.onchange = () => ajustar({ modo: r.value }); });
 $("voz").onchange = () => ajustar({ voz: $<HTMLInputElement>("voz").checked });
 
+type Carpeta = { ruta: string; nombre: string };
+let carpeta: Carpeta & { amplia: boolean; recientes: Carpeta[] };
+function mostrarCarpeta(c: typeof carpeta) {
+  carpeta = c;
+  const opciones = [c, ...c.recientes].map(({ ruta, nombre }) => Object.assign(new Option(nombre, ruta), { title: ruta }));
+  $("carpetas").replaceChildren(...opciones, new Option("Elegir otra…", ""));
+  $("carpeta-nota").textContent = c.amplia ? `${c.ruta}. Es muy amplia: preguntaré antes de cada cambio.` : c.ruta;
+  $("carpeta-nota").classList.toggle("amplia", c.amplia);
+}
+$("carpetas").onchange = async () => {
+  const lista = $<HTMLSelectElement>("carpetas"), ruta = lista.value;
+  lista.blur(); // el espaciador vuelve a servir para hablar
+  lista.disabled = true;
+  const r = await pedir("/carpeta", JSON.stringify({ ruta })).catch(() => undefined);
+  lista.disabled = false;
+  if (r?.ok) return mostrarCarpeta(await r.json());
+  mostrarCarpeta(carpeta);
+  avisar(`No he cambiado de carpeta. ${r ? (await r.json()).error : "¿Sigue en marcha el servidor de la interfaz?"}`);
+};
+
 $("callar").onclick = callar;
 $("hablar").onpointerdown = e => {
   if (e.button !== 0) return;
@@ -367,7 +393,7 @@ $("hablar").onpointerup = $("hablar").onpointercancel = soltar;
 addEventListener("keydown", e => {
   if (e.key === "Escape") { if (permisos.length) decidir(false); else callar(); return; }
   const destino = e.target as HTMLElement;
-  if (e.code !== "Space" || (destino.closest("input, button") && destino !== $("hablar"))) return;
+  if (e.code !== "Space" || (destino.closest("input, button, select") && destino !== $("hablar"))) return;
   e.preventDefault();
   if (!e.repeat) escuchar();
 });

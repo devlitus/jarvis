@@ -4,6 +4,7 @@ El archivo MODO elige qué se lee: «resumen», «completo» o «auto» (por def
 que lee enteras las respuestas cortas y resume las largas.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -12,10 +13,17 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from datos import DATOS
+
 RAIZ = Path(__file__).resolve().parent
 URL = "http://127.0.0.1:8765"
 MAX_COMPLETO = 400  # caracteres; en «auto», lo que pase de aquí se resume
 abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+
+
+def ajeno() -> bool:
+    """La interfaz de Jarvis trae sus propios hooks: si se lanza desde ella, los del proyecto no hacen nada."""
+    return "JARVIS_INTERFAZ" in os.environ and "--interfaz" not in sys.argv
 
 
 def limpiar(texto: str) -> str:
@@ -61,8 +69,8 @@ def enviar(texto: str, modo: str, sesion: str) -> None:
 
 
 def arrancar() -> None:
-    (RAIZ / "logs").mkdir(exist_ok=True)
-    with open(RAIZ / "logs" / "servidor.log", "w", encoding="utf-8") as log:
+    (DATOS / "logs").mkdir(parents=True, exist_ok=True)
+    with open(DATOS / "logs" / "servidor.log", "w", encoding="utf-8") as log:
         subprocess.Popen(
             [str(RAIZ / "rapido/.venv/Scripts/python.exe"), str(RAIZ / "servidor.py")],
             cwd=RAIZ, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
@@ -71,10 +79,10 @@ def arrancar() -> None:
 
 
 def main() -> None:
-    if (RAIZ / "SILENCIO").exists():
+    if ajeno() or (DATOS / "SILENCIO").exists():
         return
     entrada = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-    archivo = RAIZ / "MODO"
+    archivo = DATOS / "MODO"
     elegido = archivo.read_text(encoding="utf-8").strip().lower() if archivo.exists() else "auto"
     mensaje = entrada.get("last_assistant_message") or ""
     modo, texto = "completo", completo(mensaje)

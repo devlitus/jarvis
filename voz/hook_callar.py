@@ -4,7 +4,10 @@ import sys
 import urllib.error
 import urllib.request
 
-from hook_stop import RAIZ, arrancar
+from hook_stop import DATOS, ajeno, arrancar
+
+if ajeno():
+    sys.exit(0)
 
 try:
     sesion = json.loads(sys.stdin.buffer.read().decode("utf-8")).get("session_id") or ""
@@ -21,5 +24,5 @@ except urllib.error.HTTPError:
     pass
 except OSError:
     # El servidor no está en marcha: se carga mientras Claude prepara la respuesta.
-    if not (RAIZ / "SILENCIO").exists():
+    if not (DATOS / "SILENCIO").exists():
         arrancar()

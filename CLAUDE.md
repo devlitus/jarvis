@@ -18,7 +18,7 @@ El código, los commits y los archivos se escriben en tono neutro, sin personaje
 ## Voz
 
 Un hook `Stop` lee la respuesta en voz alta y otro la calla al enviar un mensaje (ver `voz/`). Según
-`voz/MODO`: `resumen` lee solo la línea final marcada con 🔊, `completo` lee todo salvo código y tablas,
+`~/.jarvis/voz/MODO`: `resumen` lee solo la línea final marcada con 🔊, `completo` lee todo salvo código y tablas,
 y `auto` lee enteras las respuestas cortas y resume las largas.
 
 - Termina cada respuesta al usuario con una sola línea `🔊 <resumen>`.

@@ -19,6 +19,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from datos import DATOS
+
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ / "rapido"))
 PUERTO = 8765
@@ -46,7 +48,7 @@ def turno_de(sesion):
 
 def registrar(**datos):
     datos["hora"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    with open(RAIZ / "logs" / "metricas.jsonl", "a", encoding="utf-8") as f:
+    with open(DATOS / "logs" / "metricas.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(datos, ensure_ascii=False) + "\n")
 
 
@@ -111,7 +113,7 @@ def reproducir():
                     avisar(tipo="fin", sesion=sesion)
                 continue
             for i in range(0, len(onda), HZ // 20):
-                if de_turno != turno_de(sesion) or (RAIZ / "SILENCIO").exists():
+                if de_turno != turno_de(sesion) or (DATOS / "SILENCIO").exists():
                     break
                 parte = onda[i:i + HZ // 20].reshape(-1, 1)
                 try:
@@ -221,7 +223,7 @@ def trabajar():
                     altavoz.put((pedido["sesion"], pedido["turno"], onda, pedido["recibido"], pedido["texto"]))
             generar_s = time.monotonic() - t
             if ondas:
-                sf.write(RAIZ / "logs" / f"ultima_{pedido['modo']}.wav",
+                sf.write(DATOS / "logs" / f"ultima_{pedido['modo']}.wav",
                          np.concatenate(ondas), HZ, subtype="PCM_16")
             estado["ultima"] = {
                 "modo": pedido["modo"],
@@ -348,7 +350,7 @@ class Servidor(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
-    (RAIZ / "logs").mkdir(exist_ok=True)
+    (DATOS / "logs").mkdir(parents=True, exist_ok=True)
     # Prioridad algo superior a la normal: generar voz depende de un solo núcleo.
     import ctypes
     k32 = ctypes.WinDLL("kernel32")
