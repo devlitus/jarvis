@@ -264,7 +264,7 @@ eventos.onmessage = m => {
     entregar();
   }
   if (e.tipo === "uso") { uso = e.uso; pintarPiezas(); publicar(); }
-  if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto); }
+  if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }
   if (e.tipo === "pieza") situar(e.pieza, e.situacion, e.detalle);

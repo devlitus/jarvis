@@ -620,7 +620,7 @@ async function aplicarProyecto() {
   }
   proyectoPendiente = relojProyecto = undefined;
   await cerrado; // los mensajes que lleguen ahora esperan lo mismo, y van detrás
-  avisar(`Estamos en ${basename(ruta)}, señor. ${retomada ? "Continúo donde lo dejamos." : "Empiezo una conversación nueva."}`);
+  avisar(`Estamos en ${basename(ruta)}, señor. ${retomada ? "Continúo donde lo dejamos." : "Empiezo una conversación nueva."}`, true);
   soltarRetenidos();
 }
 /** El cambio no se hace: lo que esperaba se envía en la carpeta de siempre. */
@@ -660,8 +660,9 @@ function mostrarSesion() {
   emitir({ tipo: "sesion", sesion: estadoSesion() });
   mostrarClaude();
 }
-function avisar(texto: string) {
-  emitir({ tipo: "aviso", texto });
+/** Con «breve», el panel lo retira solo: es para lo que ha salido bien y no pide nada. */
+function avisar(texto: string, breve = false) {
+  emitir({ tipo: "aviso", texto, breve });
   decirAviso(texto);
 }
 /** Sigue al conmutador. Con «ya», porque va a enviarse un mensaje, no espera a que pase la gracia. */
