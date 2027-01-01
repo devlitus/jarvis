@@ -1,75 +1,88 @@
 /**
- * La figura de Jarvis en el escritorio y el aro con el consumo de la ventana de 5 horas.
+ * La figura de Jarvis en el escritorio y el consumo de la ventana de 5 horas, que marcan sus chispas.
  *
- * Es el mismo retrato que escena.ts, con fondo transparente, menos tramos y los fotogramas limitados: está siempre a la vista
- * y comparte la tarjeta gráfica con ComfyUI y Blender. Solo muestra lo que dice la página principal (puente.ts).
+ * Es el mismo anillo que escena.ts, pero con volumen: el hilo es un tubo de cristal que se tapa a sí mismo. Tiene el fondo
+ * transparente y los fotogramas limitados: está siempre a la vista y comparte la tarjeta gráfica con ComfyUI y Blender.
+ * Solo muestra lo que dice la página principal (puente.ts).
  */
 import type { Estado } from "./escena.ts";
 import { decir, nivelDeUso, oir, renovacion, type DeLaPrincipal, type Uso } from "./puente.ts";
 
-const TRAMOS = 10800; // la mitad que en la ventana: a este tamaño no se distingue
+const TRAMOS = 14400, LADOS = 6; // el tubo, a lo largo y alrededor
 const FPS: Record<Estado, number> = { reposo: 12, escuchando: 30, pensando: 24, hablando: 30, permiso: 12 };
-const NIVELES = 5, NUDOS = 120;
+const NIVELES = 5, CHISPAS = 100; // una chispa por cada punto de consumo
 
 const COMUN = `#version 300 es
 precision highp float;
 uniform float t, niv, cabeza, fase; uniform vec3 tono;
 uniform vec2 escala, res; uniform mat3 vista;
+// Un solo píxel no válido se extendería con el resplandor a toda la figura.
+vec3 limpio(vec3 c) { return vec3(c.r >= 0. ? min(c.r, 8.) : 0., c.g >= 0. ? min(c.g, 8.) : 0., c.b >= 0. ? min(c.b, 8.) : 0.); }
 vec3 tinte(float b) {
   vec3 c = mix(tono * tono * .45, tono, smoothstep(0., .6, b));
   return mix(c, vec3(1.), .85 * smoothstep(.7, 1.7, b));
 }
-mat2 giro(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
-vec4 proyectar(vec3 p) { return vec4(p.xy * escala * 3.2 / max(.4, 3.2 - p.z), 0., 1.); }
+// La cámara está a 3,2 radios; la profundidad va de 2 a 4,5.
+vec4 proyectar(vec3 p) { float w = 3.2 - p.z; return vec4(p.xy * escala * 3.2, (6.5 * w - 18.) / 2.5, w); }
 `;
 const PANTALLA = `#version 300 es
 out vec2 uv; void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
 
 const HILO = COMUN + `
-vec3 hilo(float s) {
+vec3 hilo(float s, out vec3 fuera) {
   float b = 6.2831853 * 55. * s, a = 6.2831853 * 144. * s + t * .16;
   float grosor = .375 + .008 * sin(b * 3. + t * .35) + .005 * sin(b * 5. - t * .23);
-  float r = .565 + grosor * cos(a);
-  vec3 p = vec3(cos(b) * r, sin(b) * r, grosor * sin(a) * .9);
-  p.yz *= giro(-.38 + .07 * sin(t * .31)); p.xz *= giro(.16 * sin(t * .23));
-  return p;
+  grosor += niv * .014 * sin(b * 4. + a * 2. - fase);
+  fuera = vec3(cos(b) * cos(a), sin(b) * cos(a), sin(a) * .9);
+  return vec3(cos(b) * .565, sin(b) * .565, 0.) + fuera * grosor;
 }
 float luz(float s, vec3 p) {
   float estela = exp(-fract(cabeza - s) * 11.);
-  float onda = pow(.5 + .5 * sin(length(p) * 11. - fase), 3.) * niv;
-  return .20 + .95 * estela + 1.5 * onda;
+  float onda = pow(max(0., .5 + .5 * sin(length(p) * 11. - fase)), 3.) * niv;
+  return .20 + .95 * estela + .9 * onda;
 }
 `;
-// El color ya va multiplicado por su cobertura; el canal alfa acumula cuánto hilo hay en cada punto.
-const HILO_V = HILO + `
-uniform float px; out vec4 col; out float lado;
+const TUBO_V = HILO + `
+out vec3 n, v, f; out float l, prof;
 void main() {
-  int i = gl_VertexID / 6, k = gl_VertexID % 6;
-  float extremo = k == 1 || k == 4 || k == 5 ? 1. : 0.;
-  lado = k == 2 || k == 3 || k == 5 ? 1. : -1.;
-  float s0 = float(i) / ${TRAMOS}., s1 = float(i + 1) / ${TRAMOS}.;
-  vec3 p0 = hilo(s0), p1 = hilo(s1);
-  vec4 a = proyectar(vista * p0), b = proyectar(vista * p1);
-  vec2 d = normalize((b.xy - a.xy) * res + 1e-6);
-  float s = extremo > .5 ? s1 : s0; vec3 p = extremo > .5 ? p1 : p0;
-  float prof = smoothstep(-.7, .7, (vista * p).z), l = luz(s, p);
-  gl_Position = extremo > .5 ? b : a;
-  gl_Position.xy += vec2(-d.y, d.x) * lado * px * (.75 + .55 * prof + .8 * smoothstep(.6, 1.2, l)) * 2. / res;
-  col = vec4(tinte(l) * l * (.16 + .62 * prof), 1.);
-}`;
-const HILO_F = `#version 300 es
-precision highp float; in vec4 col; in float lado; out vec4 o; void main() { o = col * (1. - lado * lado); }`;
-
-const NUDO_V = HILO + `
-uniform float px, nudos; out vec4 col;
-void main() {
-  float n = float(gl_VertexID), s = fract(n * .75487767 + .11);
-  vec3 p = hilo(s), q = vista * p;
-  float nuevo = exp(-max(0., nudos - n) * .05), nace = clamp(nudos - n, 0., 1.);
-  float l = .85 + .7 * nuevo + luz(s, p) * .5;
+  float s = float(gl_VertexID / ${LADOS}) / ${TRAMOS}., g = float(gl_VertexID % ${LADOS}) * 6.2831853 / ${LADOS}.;
+  vec3 fuera, otro, p = hilo(s, fuera), sig = hilo(s + .00004, otro);
+  l = luz(s, p);
+  vec3 tang = normalize(sig - p), lado = normalize(cross(tang, fuera)), arriba = cross(lado, tang);
+  vec3 normal = cos(g) * arriba + sin(g) * lado;
+  vec3 q = vista * (p + normal * (.0046 + .0042 * smoothstep(.5, 1.2, l)));
+  n = vista * normal; f = vista * fuera; v = vec3(0., 0., 3.2) - q; prof = smoothstep(-.75, .75, q.z);
   gl_Position = proyectar(q);
-  gl_PointSize = px * nace * (4. + 3. * nuevo) * (.6 + .7 * smoothstep(-.7, .7, q.z));
-  col = vec4(tinte(l) * l * (.25 + .75 * smoothstep(-.6, .6, q.z)), 1.);
+}`;
+const TUBO_F = COMUN + `
+in vec3 n, v, f; in float l, prof; out vec4 o;
+// Lo que refleja el cristal: dos ventanas de luz y un borde inferior.
+float estudio(vec3 r) {
+  float alta = smoothstep(.80, .97, dot(r, normalize(vec3(-.55, .75, .5))));
+  float lateral = smoothstep(.90, .99, dot(r, normalize(vec3(.85, .15, .45))));
+  return alta * 1.1 + lateral * .6 + .10 * (1. - smoothstep(-.9, -.2, r.y));
+}
+void main() {
+  vec3 N = normalize(n), V = normalize(v), F = normalize(f);
+  float canto = clamp(1. - abs(dot(N, V)), 0., 1.), fres = .06 + .94 * pow(canto, 4.);
+  float frente = smoothstep(-.35, .6, dot(F, V)); // la cara interior del anillo queda en penumbra
+  float sombra = mix(.22, 1., prof) * mix(.55, 1., frente);
+  vec3 alma = tinte(l) * l / (1. + .5 * l * l) * (1.1 + .9 * (1. - canto)); // la luz que recorre el hilo por dentro
+  float bulto = estudio(reflect(-V, normalize(mix(N, F, .78)))); // brillo ancho: sigue la forma del anillo, no la de cada hilo
+  float fino = estudio(reflect(-V, N));
+  vec3 reflejo = mix(tono, vec3(1.), .6) * (bulto * .55 + fino * (.15 + fres)) + tono * fres * .22;
+  o = vec4(limpio((alma + reflejo * frente) * sombra), 1.);
+}`;
+
+const CHISPA_V = HILO + `
+uniform float px, uso; uniform vec3 aviso; out vec4 col;
+void main() {
+  float i = float(gl_VertexID);
+  vec3 fuera, p = hilo(fract(i * .75487767 + .11), fuera), q = vista * (p + fuera * .018);
+  float prof = smoothstep(-.7, .7, q.z), si = smoothstep(0., 1., uso - i);
+  gl_Position = proyectar(q);
+  gl_PointSize = px * mix(3., 9., si) * (.6 + .6 * prof);
+  col = vec4(mix(aviso * .10, mix(aviso, vec3(1.), .25) * 2.2, si) * (.25 + .75 * prof), si);
 }`;
 const PUNTO_F = `#version 300 es
 precision highp float; in vec4 col; out vec4 o;
@@ -97,7 +110,7 @@ void main() {
   float borde = 1. - smoothstep(1.08, 1.37, r); // nada llega al canto del lienzo: no hay rectángulo
   vec2 ca = (uv - .5) * .0022;
   vec3 c = vec3(texture(tex, uv + ca).r, texture(tex, uv).g, texture(tex, uv - ca).b) * .82;
-  c += texture(brillo, uv).rgb * .36;
+  c += texture(brillo, uv).rgb * .24;
   c += tinte(.55) * destello * (.010 / (r * r + .010) * 1.3 + .16 * exp(-r * 2.6)) * (1. - smoothstep(.3, .9, r));
   c += tono * destello * exp(-r * r * 260.);
   c = (1. - exp(-c * 1.75)) * borde;
@@ -136,14 +149,32 @@ function programa(vs: string, fs: string): Programa {
   }
   return { p, u };
 }
-const pHilo = programa(HILO_V, HILO_F), pNudo = programa(NUDO_V, PUNTO_F), pReducir = programa(PANTALLA, REDUCIR_F), pAmpliar = programa(PANTALLA, AMPLIAR_F), pFinal = programa(PANTALLA, FINAL_F);
-gl.bindVertexArray(gl.createVertexArray()); // los puntos se calculan en el shader, sin búferes
+const pTubo = programa(TUBO_V, TUBO_F), pChispa = programa(CHISPA_V, PUNTO_F), pReducir = programa(PANTALLA, REDUCIR_F), pAmpliar = programa(PANTALLA, AMPLIAR_F), pFinal = programa(PANTALLA, FINAL_F);
+// Los puntos se calculan en el shader; solo hace falta el orden en que se unen.
+const orden = new Uint32Array(TRAMOS * LADOS * 6);
+for (let i = 0, n = 0; i < TRAMOS; i++) for (let j = 0; j < LADOS; j++) {
+  const a = i * LADOS + j, b = i * LADOS + (j + 1) % LADOS;
+  for (const v of [a, a + LADOS, b, b, a + LADOS, b + LADOS]) orden[n++] = v;
+}
+gl.bindVertexArray(gl.createVertexArray());
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, orden, gl.STATIC_DRAW);
+
+// El tubo se dibuja aquí, con profundidad y bordes suavizados, y después se copia al primer nivel.
+const MUESTRAS = Math.min(4, gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)?.[0] ?? 0);
+const escenario = gl.createFramebuffer(), pintura = gl.createRenderbuffer(), fondo = gl.createRenderbuffer();
 
 type Nivel = { w: number; h: number; tex: WebGLTexture; fb: WebGLFramebuffer };
 let niveles: Nivel[] = [];
 function redimensionar(w: number, h: number) {
   for (const n of niveles) { gl.deleteTexture(n.tex); gl.deleteFramebuffer(n.fb); }
   niveles = [];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, escenario);
+  for (const [b, formato, sitio] of [[pintura, gl.RGBA16F, gl.COLOR_ATTACHMENT0], [fondo, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]] as const) {
+    gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, MUESTRAS, formato, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, sitio, gl.RENDERBUFFER, b);
+  }
   for (let i = 0; i < NIVELES; i++) {
     const n = { w: Math.max(1, w >> i), h: Math.max(1, h >> i), tex: gl.createTexture(), fb: gl.createFramebuffer() };
     gl.bindTexture(gl.TEXTURE_2D, n.tex);
@@ -159,12 +190,16 @@ const TONOS: Record<Estado, number[]> = {
   reposo: [.16, .56, 1],
   escuchando: [.08, .95, .62],
   pensando: [.58, .34, 1],
-  hablando: [.30, .88, 1],
+  hablando: [.20, .68, 1],
   permiso: [1, .56, .12],
 };
 const RITMOS: Record<Estado, number> = { reposo: .035, escuchando: .035, pensando: .17, hablando: .07, permiso: .012 };
 let estado: Estado = "reposo", volumen = 0; // lo que dice la página principal
 const tono = [...TONOS.reposo];
+const AVISOS = { "": [.56, .86, 1], ambar: [1, .62, .18], rojo: [1, .20, .14] };
+let uso = 0; // porcentaje; sin dato, ninguna chispa encendida
+let usoVisto = 0;
+const aviso = [...AVISOS[""]];
 let tiempo = 0, antes = 0, nivel = 0, cabeza = .3, fase = 0, ritmo = RITMOS.reposo;
 const mezcla = (a: number, b: number, k: number) => a + (b - a) * k;
 
@@ -187,6 +222,8 @@ function pintar(real: number) {
   tiempo += dt;
   const suave = 1 - Math.exp(-real * 3.2);
   TONOS[estado].forEach((c, i) => { tono[i] = mezcla(tono[i], c, suave); });
+  AVISOS[nivelDeUso(uso)].forEach((c, i) => { aviso[i] = mezcla(aviso[i], c, suave); });
+  usoVisto = mezcla(usoVisto, uso, suave);
   ritmo = mezcla(ritmo, RITMOS[estado], suave);
   cabeza = (cabeza + ritmo * dt) % 1;
   fase = (fase + dt * (estado === "escuchando" ? -9 : 9)) % (Math.PI * 2); // al escuchar, las ondas entran
@@ -197,20 +234,25 @@ function pintar(real: number) {
   if (!W || !H) return;
   if (lienzo.width !== W || lienzo.height !== H || !niveles.length) { lienzo.width = W; lienzo.height = H; redimensionar(W, H); }
   const radio = lienzo.clientWidth / 1.4 / 2;
-  const ay = .12 * Math.sin(tiempo * .3), cy = Math.cos(ay), sy = Math.sin(ay);
+  // Giros alrededor de los tres ejes, en este orden: z, y, x.
+  const [a, b, c, d1, e, f] = [.52 + .16 * Math.sin(tiempo * .31), .55 * Math.sin(tiempo * .42 + .6), tiempo * .06].flatMap(g => [Math.cos(g), Math.sin(g)]);
   const d = {
     escala: [radio / lienzo.clientWidth * 2, radio / lienzo.clientHeight * 2],
-    vista: [cy, 0, -sy, 0, 1, 0, sy, 0, cy],
-    px: Math.max(.9, radio * dpr / 220),
+    vista: [c * e, a * f + b * e * d1, b * f - a * e * d1, -c * f, a * e - b * f * d1, b * e + a * f * d1, d1, -b * c, a * c],
+    px: Math.max(.5, radio * dpr / 145),
   };
 
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, niveles[0].fb); gl.viewport(0, 0, W, H);
-  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, escenario); gl.viewport(0, 0, W, H);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  comunes(pTubo, d); gl.drawElements(gl.TRIANGLES, orden.length, gl.UNSIGNED_INT, 0);
+  gl.depthMask(false);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  comunes(pHilo, d); gl.drawArrays(gl.TRIANGLES, 0, TRAMOS * 6);
-  comunes(pNudo, d); gl.uniform1f(pNudo.u.nudos, NUDOS); gl.drawArrays(gl.POINTS, 0, NUDOS);
-  gl.disable(gl.BLEND);
+  comunes(pChispa, d); gl.uniform1f(pChispa.u.uso, usoVisto); gl.uniform3fv(pChispa.u.aviso, aviso); gl.drawArrays(gl.POINTS, 0, CHISPAS);
+  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, niveles[0].fb);
+  gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   for (let i = 1; i < niveles.length; i++) pasada(pReducir, niveles[i - 1], niveles[i]);
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); // el resplandor suma color; el alfa de cada nivel se conserva
@@ -244,16 +286,16 @@ pedirFotograma();
 Object.assign(window, { mostrada(si: boolean) { oculta = !si; pedirFotograma(); } });
 
 /* ---------- Consumo ---------- */
-function mostrarUso(uso: Uso) {
+function mostrarUso(dato: Uso) {
   const clases = document.body.classList;
-  clases.toggle("con-uso", Boolean(uso)); // sin dato no hay aro: no se inventa una cifra
-  if (!uso) return;
-  const nivel = nivelDeUso(uso.porcentaje);
+  clases.toggle("con-uso", Boolean(dato)); // sin dato no se inventa una cifra
+  uso = dato?.porcentaje ?? 0;
+  if (!dato) return;
+  const nivel = nivelDeUso(uso);
   clases.toggle("ambar", nivel === "ambar");
   clases.toggle("rojo", nivel === "rojo");
-  document.getElementById("lleno")!.style.strokeDashoffset = String(100 - uso.porcentaje);
-  const largo = Object.assign(document.createElement("span"), { className: "largo", textContent: renovacion(uso.hora) });
-  document.getElementById("uso")!.replaceChildren(`${uso.porcentaje} %`, ...uso.hora ? [" · ", largo, uso.hora] : []);
+  const largo = Object.assign(document.createElement("span"), { className: "largo", textContent: renovacion(dato.hora) });
+  document.getElementById("uso")!.replaceChildren(`${uso} %`, ...dato.hora ? [" · ", largo, dato.hora] : []);
   ajustarTexto();
 }
 function ajustarTexto() {

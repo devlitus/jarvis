@@ -1,5 +1,5 @@
 /**
- * Consumo de la ventana de 5 horas de Claude, para el aro de la figura.
+ * Consumo de la ventana de 5 horas de Claude, para las chispas de la figura.
  *
  * Sale del informe de «/usage», que Claude Code responde en modo no interactivo sin llamar al modelo ni gastar cuota:
  * https://code.claude.com/docs/en/agent-sdk/typescript (usage_report). Se pide en un proceso aparte para no mezclarlo con
@@ -75,7 +75,7 @@ export class Consumo {
       this.#consultar(programa, env, lectura => {
         if (lectura) this.#anotar(lectura, cuenta, rotulo);
         const falta = lectura?.renueva ? lectura.renueva.getTime() - Date.now() + 5000 : Infinity;
-        this.#programar(Math.max(MINIMO_MS, Math.min(CADA_MS, falta))); // al renovarse, el aro se vacía enseguida
+        this.#programar(Math.max(MINIMO_MS, Math.min(CADA_MS, falta))); // al renovarse, las chispas se apagan enseguida
       });
     }, ms);
   }

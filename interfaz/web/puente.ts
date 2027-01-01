@@ -7,7 +7,7 @@
 import type { Permiso } from "./cambio.ts";
 import type { Estado } from "./escena.ts";
 
-/** Ventana de 5 horas de Claude; sin dato, no hay aro. */
+/** Ventana de 5 horas de Claude; sin dato, no se muestra. */
 export type Uso = { porcentaje: number; hora: string } | null;
 export const nivelDeUso = (porcentaje: number) => porcentaje >= 90 ? "rojo" : porcentaje >= 75 ? "ambar" : "";
 /** Lo que precede a la hora de renovación. */

@@ -5,30 +5,21 @@
 <title>Jarvis: figura</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { --luz: #8fdcff; }
   * { box-sizing: border-box; }
   body { margin: 0; overflow: hidden; background: transparent; user-select: none; }
   /* El tamaño lo decide la ventana (src-tauri/src/figura.rs). El lienzo mide 1,4 veces la figura: lo que sobra es sitio para el
-     resplandor y el aro. En píxeles fijos variaría con el tamaño del texto elegido en Windows, que solo debe afectar al texto. */
-  #escena, #aro { position: absolute; left: 0; top: 0; width: 100vw; height: 100vw; }
-  #aro { transform: rotate(-90deg); fill: none; stroke-width: 1.4; }
-  #aro .guia { stroke: rgba(134, 214, 255, .16); }
-  #aro .lleno { stroke: var(--luz); stroke-linecap: round; transition: stroke-dashoffset 1s, stroke 1s; }
+     resplandor. En píxeles fijos variaría con el tamaño del texto elegido en Windows, que solo debe afectar al texto. */
+  #escena { position: absolute; left: 0; top: 0; width: 100vw; height: 100vw; }
   #uso { position: absolute; left: 0; top: 100vw; width: 100vw; margin: 0; text-align: center; white-space: nowrap;
     font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #b9d6e6; text-shadow: 0 0 3px #000, 0 0 6px #000; }
-  .ambar { --luz: #ffbd5c; } .ambar #uso { color: #ffd08a; }
-  .rojo { --luz: #ff5f52; } .rojo #uso { color: #ff9a90; }
-  body:not(.con-uso) #aro, body:not(.con-uso) #uso { display: none; }
+  .ambar #uso { color: #ffd08a; }
+  .rojo #uso { color: #ff9a90; }
+  body:not(.con-uso) #uso { display: none; }
   .corto .largo { display: none; } /* retirada en la esquina no cabe entero */
-  @media (prefers-reduced-motion: reduce) { #aro .lleno { transition: none; } }
 </style>
 </head>
 <body>
 <canvas id="escena" aria-hidden="true"></canvas>
-<svg id="aro" viewBox="0 0 182 182" aria-hidden="true">
-  <circle class="guia" cx="91" cy="91" r="76"></circle>
-  <circle class="lleno" id="lleno" cx="91" cy="91" r="76" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"></circle>
-</svg>
 <p id="uso"></p>
 <script type="module" src="/figura.ts"></script>
 </body>

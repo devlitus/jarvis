@@ -27,19 +27,19 @@ use crate::{
     escritorio::{COLUMNA, Zona, escala_texto, ocupada, pantalla},
 };
 
-/// Lado del lienzo: la figura, de 260 píxeles, con su resplandor y el aro. Debajo va el texto del consumo.
+/// Lado del lienzo: la figura, de 260 píxeles, con su resplandor. Debajo va el texto del consumo.
 const LIENZO: i32 = 364;
 const PIE: i32 = 24;
 /// Lo mismo, retirada en la esquina.
 const LIENZO_PEQUENO: i32 = 168;
-/// Parte del lienzo que de verdad se ve, hasta el aro: es la que debe estar libre.
+/// Parte del lienzo que debe estar libre: la figura y lo más intenso de su resplandor.
 const VISIBLE: i32 = 308;
 const MARGEN: i32 = 12;
-/// Radio del aro, en el centro y en la esquina: el haz empieza en él.
-const ARO: i32 = VISIBLE / 2;
-const ARO_PEQUENO: i32 = 70;
-/// Del aro al panel, con la figura en el centro: el tramo de haz que queda a la vista.
-const SEPARACION: i32 = 130;
+/// Radio de la figura, en el centro y en la esquina: el haz empieza en su borde.
+const RADIO: i32 = 118;
+const RADIO_PEQUENO: i32 = 55;
+/// De la figura al panel, con ella en el centro: el tramo de haz que queda a la vista.
+const SEPARACION: i32 = 166;
 /// Dónde se proyecta la ficha desde la esquina: 0 es el centro de la pantalla y 1, el de la figura.
 const ALCANCE: f64 = 0.2;
 const VIGILANCIA: Duration = Duration::from_millis(300);
@@ -86,7 +86,7 @@ fn medir(area: Zona, escala: f64, texto: f64, retirada: bool, panel: i32) -> Med
         let figura = Zona { x: medio_x - px(LIENZO) / 2, y: medio_y - px(LIENZO) / 2, ancho: px(LIENZO), alto: px(LIENZO) + con_texto(PIE) };
         let alto = panel.min(area.alto - margen * 2);
         let ancho = ancho.min(figura.x - area.x - margen);
-        let x = (medio_x - px(ARO + SEPARACION) - ancho).max(area.x + margen);
+        let x = (medio_x - px(RADIO + SEPARACION) - ancho).max(area.x + margen);
         (figura, Zona { x, y: medio_y - alto / 2, ancho, alto })
     };
     Medidas { figura, panel, centro }
@@ -109,14 +109,14 @@ fn alejar(area: Zona, escala: f64, figura: Zona, panel: Zona, pedido: i32) -> Zo
 }
 
 /// El haz hasta un panel que está a la izquierda de la figura: qué zona ocupa y, dentro de ella, el centro de la figura, el radio de
-/// su aro y las dos esquinas del panel entre las que se abre la luz.
-fn iluminar(escala: f64, figura: Zona, panel: Zona, aro: i32) -> (Zona, [i32; 7]) {
+/// esta y las dos esquinas del panel entre las que se abre la luz.
+fn iluminar(escala: f64, figura: Zona, panel: Zona, radio: i32) -> (Zona, [i32; 7]) {
     let (x, y) = foco(figura);
     let (derecha, abajo) = (panel.x + panel.ancho, panel.y + panel.alto);
     let haz = Zona { x: panel.x, y: panel.y, ancho: x - panel.x, alto: y.max(abajo) - panel.y };
     // Si el panel queda por encima de la figura, la luz abarca también su borde inferior; si está al lado, solo el derecho.
     let otra = if abajo <= y { panel.x } else { derecha };
-    let radio = (f64::from(aro) * escala).round() as i32;
+    let radio = (f64::from(radio) * escala).round() as i32;
     (haz, [x - haz.x, y - haz.y, radio, derecha - haz.x, 0, otra - haz.x, abajo - haz.y])
 }
 
@@ -142,14 +142,14 @@ fn colocar(app: &AppHandle) {
     let texto = escala_texto();
     let mut medidas = medir(area, escala, texto, retirada, alto);
     // Sin figura a la vista, no hay de dónde salga el haz.
-    let (lado, aro) = if ampliada { ("", 0) } else if retirada { ("lejos", ARO_PEQUENO) } else { ("cerca", ARO) };
+    let (lado, radio) = if ampliada { ("", 0) } else if retirada { ("lejos", RADIO_PEQUENO) } else { ("cerca", RADIO) };
     if lado == "lejos" {
         medidas.panel = alejar(area, escala, medidas.figura, medidas.panel, alto);
     }
     // El haz se coloca primero: cada ventana queda encima de la anterior.
     if let Some(ventana) = app.get_webview_window("haz") {
         if !ampliada && alto > 0 {
-            let (zona, puntos) = iluminar(escala, medidas.figura, medidas.panel, aro);
+            let (zona, puntos) = iluminar(escala, medidas.figura, medidas.panel, radio);
             let _ = ventana.eval(format!("window.situar?.(...{puntos:?})"));
             poner(&ventana, zona);
         } else {
@@ -258,7 +258,7 @@ mod pruebas {
     fn en_el_centro_el_panel_queda_a_la_izquierda() {
         let m = medir(ULTRA, 1.0, 1.0, false, 300);
         assert_eq!(foco(m.figura), (1720, 696));
-        assert_eq!((m.panel.x + m.panel.ancho, m.panel.y, m.panel.alto), (1720 - ARO - SEPARACION, 546, 300));
+        assert_eq!((m.panel.x + m.panel.ancho, m.panel.y, m.panel.alto), (1720 - RADIO - SEPARACION, 546, 300));
         assert!(m.panel.ancho <= COLUMNA);
     }
 
@@ -272,8 +272,8 @@ mod pruebas {
     #[test]
     fn desde_el_centro_el_haz_se_abre_hasta_el_borde_del_panel() {
         let m = medir(ULTRA, 1.0, 1.0, false, 300);
-        let (haz, [x, y, radio, ax, ay, bx, by]) = iluminar(1.0, m.figura, m.panel, ARO);
-        assert_eq!((haz.x + x, haz.y + y, radio), (1720, 696, ARO));
+        let (haz, [x, y, radio, ax, ay, bx, by]) = iluminar(1.0, m.figura, m.panel, RADIO);
+        assert_eq!((haz.x + x, haz.y + y, radio), (1720, 696, RADIO));
         assert_eq!((ax, ay, bx, by), (m.panel.ancho, 0, m.panel.ancho, 300));
     }
 
@@ -281,7 +281,7 @@ mod pruebas {
     fn desde_la_esquina_se_proyecta_cerca_del_centro() {
         let m = medir(ULTRA, 1.0, 1.0, true, 300);
         let panel = alejar(ULTRA, 1.0, m.figura, m.panel, 300);
-        let (haz, [x, y, _, ax, ay, bx, by]) = iluminar(1.0, m.figura, panel, ARO_PEQUENO);
+        let (haz, [x, y, _, ax, ay, bx, by]) = iluminar(1.0, m.figura, panel, RADIO_PEQUENO);
         assert!((1720..2100).contains(&(panel.x + panel.ancho / 2)) && !panel.toca(&m.figura));
         assert_eq!((haz.x + x, haz.y + y), (3440 - LIENZO_PEQUENO / 2, m.figura.y + LIENZO_PEQUENO / 2));
         assert_eq!((ax, ay, bx, by), (panel.ancho, 0, 0, panel.alto)); // de la esquina superior derecha a la inferior izquierda
@@ -293,7 +293,7 @@ mod pruebas {
             for (alto, retirada) in [(200, true), (5000, true), (200, false), (5000, false)] {
                 let m = medir(area, escala, texto, retirada, alto);
                 let p = if retirada { alejar(area, escala, m.figura, m.panel, alto) } else { m.panel };
-                let (haz, puntos) = iluminar(escala, m.figura, p, if retirada { ARO_PEQUENO } else { ARO });
+                let (haz, puntos) = iluminar(escala, m.figura, p, if retirada { RADIO_PEQUENO } else { RADIO });
                 assert!(p.x >= area.x && p.y >= area.y && p.y + p.alto <= area.y + area.alto && !p.toca(&m.figura));
                 assert!(haz.x + haz.ancho <= area.x + area.ancho && haz.y + haz.alto <= area.y + area.alto && puntos.iter().all(|v| *v >= 0));
             }
