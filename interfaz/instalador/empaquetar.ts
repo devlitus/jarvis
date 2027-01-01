@@ -22,7 +22,7 @@ const UV = { version: "0.12.5", sha256: "4c4d49d8738847d9b71ba319e49a5688c93eac0
 /** Lo que se instala, y nada más: ni entornos, ni modelos, ni registros, ni ajustes. */
 const ARCHIVOS = [
   ...["package.json", "servidor.ts", "adjuntos.ts", "agentes.ts", "carpetas.ts", "cuentas.ts", "escritorio.ts", "limite.ts", "mcp.ts", "memoria.ts", "modelos.ts", "preparacion.ts", "proyectos.ts", "uso.ts", "worktrees.ts", "zona.ts", "personalidad.md",
-    "web/figura.html", "web/panel.html", "web/haz.html","web/figura.ts", "web/panel.ts", "web/puente.ts", "web/cambio.ts",
+    "web/figura.html", "web/panel.html", "web/haz.html","web/figura.ts", "web/panel.ts", "web/puente.ts", "web/cambio.ts", "web/placa.ts",
     "web/index.html", "web/preparacion.html", "web/estilos.css", "web/principal.ts", "web/archivos.ts", "web/anillo.ts", "web/escena.ts", "web/microfono.ts", "web/respuesta.ts", "web/preparacion.ts",
     "oido/transcriptor.py", "oido/pyproject.toml", "oido/uv.lock"].map(a => `interfaz/${a}`),
   ...["datos.py", "hook_stop.py", "hook_callar.py", "servidor.py", "pronunciacion.json", "rapido/motor.py", "rapido/pyproject.toml", "rapido/uv.lock", "ref/referencia.mp3"].map(a => `voz/${a}`),

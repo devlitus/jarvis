@@ -6,18 +6,27 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/estilos.css">
 <style>
-  /* Su ventana es transparente y mide lo que mida el marco: fuera de él no hay nada que bloquee los clics. */
+  /* Su ventana es transparente y mide lo que mida la ficha más el margen justo para proyectarla: ese margen bloquea los clics. */
   body { display: block; background: transparent; }
-  #marco { --tono: var(--luz); --corte: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); max-height: 100dvh; display: flex; flex-direction: column; }
+  /* El margen de los lados, la perspectiva y el giro los pone panel.ts (placa.ts). */
+  #marco { --tono: var(--luz); --corte: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); height: 100dvh; display: flex; flex-direction: column; justify-content: center; }
   #marco.pide { --tono: var(--aviso); }
   #marco.peligro { --tono: #ff7a6b; }
   #marco[hidden], #marco [hidden] { display: none; }
 
-  /* El haz que sale de la figura lo dibuja haz.html en otra ventana, que no bloquea los clics. La ficha crece desde el lado por el que llega. */
-  #ficha { min-height: 0; display: flex; padding: 1px; clip-path: var(--corte); background: var(--tono); }
-  .cerca #ficha { transform-origin: 100% 50%; }
-  .lejos #ficha { transform-origin: 100% 100%; }
-  #dentro { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px 18px 18px; clip-path: var(--corte); background: repeating-linear-gradient(transparent 0 3px, rgba(143, 220, 255, .035) 3px 4px), linear-gradient(#0a1b27, #040e18 60%); }
+  /* El haz que sale de la figura lo dibuja haz.html en otra ventana, que no bloquea los clics. La placa crece desde el lado por el que llega.
+     Nada de overflow, clip-path, filter ni opacity en #entrada o #placa: aplanarían a sus hijos. */
+  /* Solo la ficha recibe clics: los planos de #entrada y #placa taparían la mitad que se hunde al girar. */
+  #entrada, #placa { min-height: 0; display: flex; flex-direction: column; transform-style: preserve-3d; pointer-events: none; }
+  #ficha { pointer-events: auto; }
+  .sale #ficha { pointer-events: none; }
+  #placa { position: relative; }
+  .cerca #entrada { transform-origin: 100% 50%; }
+  .lejos #entrada { transform-origin: 100% 100%; }
+  .canto { position: absolute; inset: 0; pointer-events: none; clip-path: var(--corte); background: var(--tono); }
+  .marca { position: absolute; width: 0; height: 0; }
+  #ficha { min-height: 0; display: flex; padding: 1px; clip-path: var(--corte); background: var(--tono); transform: translateZ(0); }
+  #dentro { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px 18px 18px; clip-path: var(--corte); background: linear-gradient(115deg, rgba(255, 255, 255, .13), transparent 28% 62%, rgba(255, 255, 255, .05) 63% 72%, transparent 73%), repeating-linear-gradient(transparent 0 3px, rgba(143, 220, 255, .035) 3px 4px), linear-gradient(#0c202e, #040e18 70%); }
   header { flex: 0 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 54px minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 12px; }
   header > div { max-height: 100%; min-height: 0; display: flex; flex-direction: column; }
   .pide header { flex: none; }
@@ -39,17 +48,17 @@
   #si:disabled { opacity: .6; }
 
   /* Sin estas clases la ficha se ve entera: si una animación no llega a empezar, no queda nada oculto. */
-  .entra #ficha { animation: proyectar .45s .15s cubic-bezier(.2, .8, .2, 1) both; }
-  .sale { pointer-events: none; }
-  .sale #ficha { animation: recoger .28s ease-in both; }
-  @keyframes proyectar { from { opacity: 0; transform: scale(.3, .03); } 55% { opacity: 1; transform: scale(1, .03); } }
-  @keyframes recoger { 50% { opacity: 1; transform: scale(1, .03); } to { opacity: 0; transform: scale(0, .03); } }
+  .entra #entrada { animation: proyectar .75s cubic-bezier(.215, .61, .355, 1) both; }
+  .sale #entrada { animation: recoger .28s cubic-bezier(.645, 0, .785, .39) both; }
+  @keyframes proyectar { from { transform: rotateY(50deg) scale3d(.04, .04, .04); } }
+  @keyframes recoger { to { transform: rotateY(50deg) scale3d(.001, .001, .001); } }
   @keyframes girar { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #marco, #marco * { animation: none !important; } }
 </style>
 </head>
 <body>
 <div id="marco" hidden>
+  <div id="entrada"><div id="placa">
   <section id="ficha" aria-labelledby="titulo"><div id="dentro">
     <header>
       <svg id="dial" viewBox="0 0 58 58" aria-hidden="true">
@@ -67,6 +76,7 @@
       <button id="abrir">Conversación</button>
     </div>
   </div></section>
+  </div></div>
 </div>
 <script type="module" src="/panel.ts"></script>
 </body>
