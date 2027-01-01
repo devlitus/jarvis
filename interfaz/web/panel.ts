@@ -8,18 +8,15 @@
  * La ficha es la cara de una placa inclinada (placa.ts). El haz está en otra ventana (haz.html): en cada fotograma recibe de
  * aquí el color y las cuatro esquinas traseras ya proyectadas.
  */
-import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
+import { lineasDe } from "./cambio.ts";
+import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { CANTO, encajar, enInstante, giroDe, margen, ORIGEN, PERSPECTIVA, type Sitio } from "./placa.ts";
 import { decir, oir, type DeLaPrincipal, type Ficha } from "./puente.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const PAUSA_MS = 700; // tras cambiar de ficha, para que un clic dirigido a la anterior no conteste a la nueva
 const REDUCIDO = matchMedia("(prefers-reduced-motion: reduce)").matches; // placa inclinada y haz fijos
 const SALIDA_MS = REDUCIDO ? 0 : 280; // lo que tarda en recogerse
 const FOTOGRAMA_MS = 1000 / 30;
-// Solo cambia el color: qué se consulta lo decide el servidor.
-const BORRA = /\b(remove-item|clear-content|clear-recyclebin|format-volume|rm|rmdir|del|erase|git\b.*\s(clean|reset|restore|rm|drop|clear|-D|--force|--delete))\b/i;
-const peligroso = (p: Permiso) => (p.orden && BORRA.test(p.despues)) || p.nota.includes("Se perderá texto");
 const marco = $("marco"), entrada = $("entrada"), placa = $("placa");
 let sitio: Sitio = "cerca", holgura = 0; // dónde está la figura y el margen de la ventana a cada lado
 let natural = 0, factor = 1; // alto que querría la ficha y cuánto se inclina para caber
@@ -121,31 +118,27 @@ function mostrar(nueva: Ficha | undefined) {
   }
   if (marco.hidden) { porEntrar = true; marco.classList.remove("entra"); }
   marco.hidden = false;
-  const permiso = nueva.clase === "permiso" ? nueva.permiso : undefined;
-  marco.classList.toggle("pide", nueva.clase !== "aviso");
-  marco.classList.toggle("peligro", !!permiso && peligroso(permiso));
-  $("titulo").textContent = nueva.clase === "permiso" ? "Necesito su permiso" : nueva.titulo;
-  $("texto").textContent = nueva.clase === "permiso" ? tituloDe(nueva.permiso) : nueva.texto;
-  $("nota").textContent = nueva.clase === "permiso" ? nueva.nota : "";
-  $("nota").hidden = $("cambio").hidden = !permiso;
-  $("cambio-texto").replaceChildren(...permiso ? lineasDe(permiso) : []);
-  $("si").hidden = nueva.clase === "aviso";
-  $("si").textContent = permiso ? "Permitir" : nueva.clase === "sesion" ? "Iniciar sesión" : "Enviar";
-  $("no").textContent = permiso ? "Rechazar" : nueva.clase === "revisar" ? "Descartar" : "Entendido";
+  const c = contenidoDe(nueva);
+  marco.classList.toggle("pide", c.pide);
+  marco.classList.toggle("peligro", c.peligro);
+  $("titulo").textContent = c.titulo;
+  $("texto").textContent = c.texto;
+  $("nota").textContent = c.nota;
+  $("nota").hidden = $("cambio").hidden = !c.permiso;
+  $("cambio-texto").replaceChildren(...c.permiso ? lineasDe(c.permiso) : []);
+  $("si").hidden = !c.si;
+  $("si").textContent = c.si;
+  $("no").textContent = c.no;
   $<HTMLButtonElement>("si").disabled = true;
-  if (nueva.clase !== "sesion" || !nueva.entrando) reloj = window.setTimeout(() => { $<HTMLButtonElement>("si").disabled = false; }, PAUSA_MS);
+  if (!c.entrando) reloj = window.setTimeout(() => { $<HTMLButtonElement>("si").disabled = false; }, PAUSA_MS);
   medir();
 }
-$("si").onclick = () => {
-  if (ficha?.clase === "permiso") decir({ tipo: "decidir", id: ficha.permiso.id, permitir: true });
-  if (ficha?.clase === "revisar") decir({ tipo: "enviar" });
-  if (ficha?.clase === "sesion") decir({ tipo: "entrar" });
-};
-$("no").onclick = () => {
-  if (!ficha) return; // se está recogiendo
-  if (ficha.clase === "permiso") decir({ tipo: "decidir", id: ficha.permiso.id, permitir: false });
-  else decir({ tipo: "descartar" });
-};
+function pulsar(si: boolean) {
+  const mensaje = ficha && respuestaDe(ficha, si); // sin ficha, se está recogiendo
+  if (mensaje) decir(mensaje);
+}
+$("si").onclick = () => pulsar(true);
+$("no").onclick = () => pulsar(false);
 $("abrir").onclick = () => {
   document.title = "conversacion";
   setTimeout(medir, 300);

@@ -2,7 +2,9 @@ import type { Estado } from "./anillo.ts";
 import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animar, escena } from "./escena.ts";
+import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { devolver, listo, preparar, tomar } from "./microfono.ts";
+import { animarPlacas, proyectar } from "./placas.ts";
 import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, type Uso } from "./puente.ts";
 import { interpretar } from "./respuesta.ts";
 
@@ -36,7 +38,6 @@ function poner(estado: Estado, rotulo: string, frase = "", oida = false) {
   document.body.classList.add(estado);
   escena.estado = estado;
   escena.nivel = 0;
-  $("cambio").hidden = !permisos.length; // la propuesta sigue a la vista mientras se contesta
   rotular(rotulo);
   $("frase").textContent = frase;
   $("frase").classList.toggle("oida", oida);
@@ -85,7 +86,42 @@ function publicar() {
   if (publicado) return;
   publicado = true;
   escena.uso = uso?.porcentaje ?? 0;
-  queueMicrotask(() => { publicado = false; decir({ tipo: "vista", vista: { estado: escena.estado, uso, ficha: ficha() } }); });
+  queueMicrotask(() => {
+    publicado = false;
+    const actual = ficha();
+    pintarAviso(actual);
+    decir({ tipo: "vista", vista: { estado: escena.estado, uso, ficha: actual } });
+  });
+}
+
+/* ---------- Aviso proyectado en la interfaz ampliada ---------- */
+let proyectada: Ficha | undefined, huella = "", relojPausa = 0; // la ficha que se ve en la placa
+/** Lo mismo que el panel del escritorio, que no sale mientras esta ventana está en primer plano. */
+function pintarAviso(nueva: Ficha | undefined) {
+  const nuevaHuella = JSON.stringify(nueva ?? "");
+  if (nuevaHuella === huella) return;
+  huella = nuevaHuella;
+  proyectada = nueva;
+  clearTimeout(relojPausa);
+  const si = $<HTMLButtonElement>("aviso-si");
+  si.disabled = true;
+  if (nueva) {
+    const c = contenidoDe(nueva);
+    $("aviso").classList.toggle("pide", c.pide);
+    $("aviso").classList.toggle("peligro", c.peligro);
+    $("aviso-titulo").textContent = c.titulo;
+    $("aviso-texto").textContent = c.texto;
+    $("cambio-nota").textContent = c.nota;
+    $("cambio-nota").hidden = $("cambio").hidden = !c.permiso;
+    $("cambio-texto").replaceChildren(...c.permiso ? lineasDe(c.permiso) : []);
+    $("cambio-texto").scrollTo(0, 0);
+    si.hidden = !c.si;
+    si.textContent = c.si;
+    $("aviso-no").textContent = c.no;
+    if (!c.entrando) relojPausa = window.setTimeout(() => { si.disabled = false; }, PAUSA_MS);
+  }
+  $("lugar-aviso").classList.toggle("visible", !!nueva); // al retirarse, conserva el texto mientras se recoge
+  proyectar(!!nueva);
 }
 /** Muestra un aviso en el panel; si es breve, se retira solo. */
 function avisarFuera(texto: string, breve = false) {
@@ -94,7 +130,8 @@ function avisarFuera(texto: string, breve = false) {
   if (breve && texto) relojAviso = window.setTimeout(() => avisarFuera(""), BREVE_MS);
   publicar();
 }
-oir<ParaLaPrincipal>(m => {
+/** Lo que piden los botones, sean del panel del escritorio o de la placa de esta ventana. */
+function atender(m: ParaLaPrincipal) {
   if (m.tipo === "hola") publicar();
   if (m.tipo === "decidir" && permisos[0]?.id === m.id) decidir(m.permitir); // nunca sobre una petición distinta de la que se ve
   if (m.tipo === "enviar" && porRevisar) $<HTMLFormElement>("escribir").requestSubmit();
@@ -106,7 +143,14 @@ oir<ParaLaPrincipal>(m => {
     else for (const k of IMPRESCINDIBLES) if (piezas[k]?.situacion === "error") enterado.add(k + piezas[k].detalle);
     publicar();
   }
-});
+}
+oir<ParaLaPrincipal>(atender);
+function pulsarAviso(si: boolean) {
+  const mensaje = proyectada && respuestaDe(proyectada, si);
+  if (mensaje) atender(mensaje);
+}
+$("aviso-si").onclick = () => pulsarAviso(true);
+$("aviso-no").onclick = () => pulsarAviso(false);
 let volumen = 0;
 setInterval(() => {
   if (escena.nivel === volumen) return;
@@ -312,9 +356,7 @@ function notaDe(p: Permiso) {
 function mostrarPermiso(texto = "") {
   const p = permisos[0];
   observacion = { id: p.id, texto };
-  poner("permiso", "Necesito su permiso", tituloPermiso());
-  $("cambio-nota").textContent = notaDe(p);
-  $("cambio-texto").replaceChildren(...lineasDe(p));
+  poner("permiso", "Necesito su permiso", tituloPermiso()); // el cambio y la nota salen en el aviso, desde publicar()
 }
 /** Vuelve a lo que estuviera pendiente: un permiso o nada. */
 function reposar(rotulo = "A la espera", frase = "") {
@@ -535,7 +577,7 @@ function cancelar() {
 }
 // Las llama la aplicación de escritorio (src-tauri/src/main.rs).
 Object.assign(window, {
-  mostrada: animar,
+  mostrada(si: boolean) { animar(si); animarPlacas(si); },
   tecla(cambio: "pulsada" | "soltada" | "combinada") {
     if (cambio === "pulsada") escuchar(false, true);
     else if (cambio === "soltada") soltar();

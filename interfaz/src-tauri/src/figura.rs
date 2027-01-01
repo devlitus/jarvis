@@ -9,7 +9,8 @@
 //! el panel a su izquierda; desde la esquina, cerca del centro de la pantalla.
 //!
 //! Con la interfaz ampliada abierta, la figura se oculta: ya se ve en ella, y en la esquina taparía el botón «Enviar». El panel
-//! sigue saliendo, porque es el único sitio con botones para los permisos y la ampliada puede estar detrás de otro programa.
+//! también se oculta mientras la ampliada está en primer plano, porque ella muestra el mismo aviso; si está detrás de otro
+//! programa, sigue saliendo. Ante la duda, se muestra.
 //!
 //! Las páginas no pueden dar órdenes a este programa: el panel solo comunica su altura, en el título de su ventana.
 
@@ -20,7 +21,9 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
+};
 
 use crate::{
     NAVEGADOR,
@@ -52,6 +55,8 @@ struct Sitio {
     retirada: bool,
     /// La interfaz ampliada está abierta y sin minimizar.
     ampliada: bool,
+    /// La ampliada es la ventana en primer plano.
+    delante: bool,
     /// Altura que pide el panel, en píxeles de la pantalla. Cero: no hay nada que mostrar.
     panel: i32,
 }
@@ -139,10 +144,10 @@ fn ocultar(ventana: &WebviewWindow) {
 
 fn colocar(app: &AppHandle) {
     let (area, escala) = pantalla();
-    let (retirada, ampliada, alto) = {
+    let (retirada, ampliada, delante, alto) = {
         let sitio = app.state::<Estado>();
         let sitio = sitio.sitio();
-        (sitio.retirada, sitio.ampliada, sitio.panel)
+        (sitio.retirada, sitio.ampliada, sitio.delante, sitio.panel)
     };
     let texto = escala_texto();
     // Sin figura a la vista la ficha va de frente, y le basta el margen hasta el borde de la pantalla.
@@ -167,18 +172,32 @@ fn colocar(app: &AppHandle) {
         if ampliada { ocultar(&figura) } else { poner(&figura, medidas.figura) }
     }
     let Some(panel) = app.get_webview_window("panel") else { return };
+    // Aunque no vaya a verse, se le dice dónde está: sin figura detiene su vaivén.
     if alto > 0 {
         let _ = panel.eval(format!("window.situar?.('{lado}', {holgura})"));
+    }
+    if panel_a_la_vista(alto, ampliada, delante) {
         poner(&panel, medidas.panel);
     } else {
         ocultar(&panel);
     }
 }
 
+/// El panel sale si pide sitio, salvo que la ampliada, que enseña lo mismo, esté abierta y en primer plano.
+fn panel_a_la_vista(alto: i32, ampliada: bool, delante: bool) -> bool {
+    alto > 0 && !(ampliada && delante)
+}
+
 /// La interfaz ampliada está abierta y sin minimizar, aunque la tape otro programa.
 fn abierta(principal: isize) -> bool {
     // SAFETY: solo consultas; si la ventana ya no existe, responden que no.
     unsafe { IsWindowVisible(principal as _) != 0 && IsIconic(principal as _) == 0 }
+}
+
+/// La interfaz ampliada es la ventana con la que se está trabajando. Si Windows no lo sabe, responde que no.
+fn en_primer_plano(principal: isize) -> bool {
+    // SAFETY: solo una consulta.
+    unsafe { GetForegroundWindow() as isize == principal }
 }
 
 /// Crea las tres ventanas y vigila si el sitio de la figura sigue libre.
@@ -220,6 +239,7 @@ pub fn crear(app: &AppHandle, direccion: &str) -> Result<(), Box<dyn std::error:
         let mut sitio = estado.sitio();
         sitio.retirada = ocupada(medir(area, escala, escala_texto(), false, 0, HOLGURA).centro);
         sitio.ampliada = abierta(principal);
+        sitio.delante = en_primer_plano(principal);
     }
     colocar(app);
     let app = app.clone();
@@ -231,18 +251,21 @@ pub fn crear(app: &AppHandle, direccion: &str) -> Result<(), Box<dyn std::error:
             let ahora @ ((area, escala), texto) = medidas();
             let ocupado = ocupada(medir(area, escala, texto, false, 0, HOLGURA).centro);
             let ampliada = abierta(principal);
-            let (retirada, ampliada_antes) = {
+            let delante = en_primer_plano(principal);
+            let (retirada, ampliada_antes, delante_antes) = {
                 let estado = app.state::<Estado>();
                 let sitio = estado.sitio();
-                (sitio.retirada, sitio.ampliada)
+                (sitio.retirada, sitio.ampliada, sitio.delante)
             };
             // Dos lecturas iguales: mientras se abre o se arrastra una ventana, la figura no va y viene.
-            // Al abrir o cerrar la ampliada no se espera: la figura debe reaparecer ya en su sitio.
-            if (ocupado != retirada && ocupado == antes) || ampliada != ampliada_antes || ahora != pantalla_antes {
+            // Al abrir o cerrar la ampliada no se espera: la figura debe reaparecer ya en su sitio. Tampoco al cambiar de ventana:
+            // detrás de otro programa, el panel es lo único que enseña el aviso.
+            let cambia = ampliada != ampliada_antes || delante != delante_antes || ahora != pantalla_antes;
+            if (ocupado != retirada && ocupado == antes) || cambia {
                 {
                     let estado = app.state::<Estado>();
                     let mut sitio = estado.sitio();
-                    (sitio.retirada, sitio.ampliada) = (ocupado, ampliada);
+                    (sitio.retirada, sitio.ampliada, sitio.delante) = (ocupado, ampliada, delante);
                 }
                 colocar(&app);
                 if ampliada != ampliada_antes && let Some(figura) = app.get_webview_window("figura") {
@@ -314,6 +337,15 @@ mod pruebas {
                 assert!(puntos.iter().all(|v| *v >= 0));
             }
         }
+    }
+
+    #[test]
+    fn el_panel_solo_se_oculta_con_la_ampliada_delante() {
+        assert!(panel_a_la_vista(300, false, false));
+        assert!(panel_a_la_vista(300, true, false)); // detrás de otro programa
+        assert!(panel_a_la_vista(300, false, true)); // minimizada o cerrada, aunque Windows aún la dé por activa
+        assert!(!panel_a_la_vista(300, true, true));
+        assert!(!panel_a_la_vista(0, false, false)); // nada que mostrar
     }
 
     #[test]

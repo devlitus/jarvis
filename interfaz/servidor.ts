@@ -169,7 +169,7 @@ function transcribir(audio: Buffer) {
 
 /* ---------- Permisos ---------- */
 // Deciden qué se consulta y qué cuenta como un «sí»: cambiarlos se consulta siempre, salvo tras un «sí a todo», que no vale para zona.json.
-const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "carpetas.ts", "proyectos.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts"].map(a => join(AQUI, a));
+const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "carpetas.ts", "proyectos.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts", "web/placas.ts", "web/ficha.ts"].map(a => join(AQUI, a));
 function protegido(ruta: string) {
   const reales = [ruta, sinAdornos(ruta)].map(cuentas.rutaReal);
   return esArchivoZona(ruta) || PROTEGIDOS.some(a => reales.some(r => relative(cuentas.rutaReal(a), r) === ""));
@@ -913,6 +913,8 @@ const WEB: Record<string, [string, string]> = {
   "/puente.ts": ["puente.ts", "text/javascript"],
   "/cambio.ts": ["cambio.ts", "text/javascript"],
   "/placa.ts": ["placa.ts", "text/javascript"],
+  "/placas.ts": ["placas.ts", "text/javascript"],
+  "/ficha.ts": ["ficha.ts", "text/javascript"],
   "/archivos.ts": ["archivos.ts", "text/javascript"],
   "/anillo.ts": ["anillo.ts", "text/javascript"],
   "/escena.ts": ["escena.ts", "text/javascript"],

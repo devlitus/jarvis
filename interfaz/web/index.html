@@ -10,17 +10,19 @@
 <body>
 <canvas id="escena" aria-hidden="true"></canvas>
 <main class="app">
-  <aside class="lado"><div class="flota">
-    <section>
+  <canvas id="haz-aviso" aria-hidden="true"></canvas>
+  <!-- Cada «pieza» es una placa de cristal (placas.ts); su contenido va en «dentro». -->
+  <aside class="lado">
+    <section class="pieza" data-placa="carpeta"><div class="dentro">
       <h2><label for="carpetas">Carpeta de trabajo</label></h2>
       <select id="carpetas"></select>
       <p class="nota" id="carpeta-nota"></p>
-    </section>
-    <section>
+    </div></section>
+    <section class="pieza" data-placa="piezas"><div class="dentro">
       <h2>Comprobación</h2>
       <ul class="piezas" id="piezas"></ul>
-    </section>
-    <section>
+    </div></section>
+    <section class="pieza" data-placa="voz"><div class="dentro">
       <h2>Voz</h2>
       <div class="modos" role="radiogroup" aria-label="Qué se lee en voz alta">
         <label><input type="radio" name="modo" value="auto"><span>Auto</span></label>
@@ -30,37 +32,48 @@
       <p class="nota" id="nota"></p>
       <label class="interruptor"><input type="checkbox" role="switch" id="voz"> Leer en voz alta</label>
       <p class="nota">También cambia la voz en la aplicación de Claude.</p>
-    </section>
-  </div></aside>
+    </div></section>
+  </aside>
 
   <section class="centro">
     <div class="nucleo" id="nucleo"></div>
     <p class="estado" id="estado" role="status"></p>
     <p class="frase" id="frase"></p>
-    <section class="cambio" id="cambio" aria-label="Cambio propuesto" hidden>
-      <p class="nota" id="cambio-nota"></p>
-      <pre id="cambio-texto" tabindex="0"></pre>
-    </section>
     <div class="mandos">
-      <button id="hablar">Hablar</button>
-      <button id="callar" disabled>Callar</button>
+      <button class="tecla fuerte" id="hablar">Hablar</button>
+      <button class="tecla" id="callar" disabled>Callar</button>
     </div>
     <p class="teclas">Mantenga el espaciador, o Control derecha desde cualquier programa, para hablar y suelte para enviar. Esc para callar.</p>
   </section>
 
   <div class="charla">
-  <section class="archivos" id="archivos" aria-labelledby="titulo-archivos">
-    <h2 id="titulo-archivos">Archivos</h2>
-    <p class="pista" id="pista"></p>
-    <ul id="lista" aria-live="polite"></ul>
-  </section>
-  <section class="chat" aria-label="Conversación">
-    <div class="mensajes" id="mensajes"></div>
-    <form class="escribir" id="escribir">
-      <input id="texto" aria-label="Mensaje" placeholder="O escriba aquí" autocomplete="off">
-      <button>Enviar</button>
-    </form>
-  </section>
+    <section class="pieza archivos" id="archivos" data-placa="archivos" aria-labelledby="titulo-archivos"><div class="dentro">
+      <h2 id="titulo-archivos">Archivos</h2>
+      <p class="pista" id="pista"></p>
+      <ul id="lista" aria-live="polite"></ul>
+    </div></section>
+    <section class="pieza chat" data-placa="chat" aria-label="Conversación"><div class="dentro">
+      <h2>Conversación</h2>
+      <div class="mensajes" id="mensajes"></div>
+      <form class="escribir" id="escribir">
+        <input id="texto" aria-label="Mensaje" placeholder="O escriba aquí" autocomplete="off">
+        <button class="tecla">Enviar</button>
+      </form>
+    </div></section>
+  </div>
+
+  <!-- Lo mismo que muestra el panel del escritorio, proyectado desde la figura. -->
+  <div class="lugar-aviso" id="lugar-aviso">
+    <section class="pieza" id="aviso" data-placa="aviso" aria-labelledby="aviso-titulo"><div class="dentro">
+      <h2 id="aviso-titulo"></h2>
+      <p class="que" id="aviso-texto"></p>
+      <p class="nota" id="cambio-nota"></p>
+      <section class="cambio" id="cambio" aria-label="Cambio propuesto" hidden><pre id="cambio-texto" tabindex="0"></pre></section>
+      <div class="mandos">
+        <button class="tecla fuerte" id="aviso-si" type="button" disabled></button>
+        <button class="tecla" id="aviso-no" type="button"></button>
+      </div>
+    </div></section>
   </div>
 </main>
 <script type="module" src="/principal.ts"></script>
