@@ -32,17 +32,18 @@ function mostrar(nueva: Ficha | undefined) {
     $("nota").hidden = $("cambio").hidden = !permiso;
     $("cambio-texto").replaceChildren(...permiso ? lineasDe(permiso) : []);
     $("si").hidden = nueva.clase === "aviso";
-    $("si").textContent = permiso ? "Permitir" : "Enviar";
+    $("si").textContent = permiso ? "Permitir" : nueva.clase === "sesion" ? "Iniciar sesión" : "Enviar";
     $("no").textContent = permiso ? "Rechazar" : nueva.clase === "revisar" ? "Descartar" : "Entendido";
     $<HTMLButtonElement>("si").disabled = true;
     clearTimeout(reloj);
-    reloj = window.setTimeout(() => { $<HTMLButtonElement>("si").disabled = false; }, PAUSA_MS);
+    if (nueva.clase !== "sesion" || !nueva.entrando) reloj = window.setTimeout(() => { $<HTMLButtonElement>("si").disabled = false; }, PAUSA_MS);
   }
   medir();
 }
 $("si").onclick = () => {
   if (ficha?.clase === "permiso") decir({ tipo: "decidir", id: ficha.permiso.id, permitir: true });
   if (ficha?.clase === "revisar") decir({ tipo: "enviar" });
+  if (ficha?.clase === "sesion") decir({ tipo: "entrar" });
 };
 $("no").onclick = () => {
   if (ficha?.clase === "permiso") decir({ tipo: "decidir", id: ficha.permiso.id, permitir: false });

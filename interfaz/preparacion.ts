@@ -19,6 +19,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DATOS } from "./carpetas.ts";
+import * as cuentas from "./cuentas.ts";
 import { MODELOS, type Modelo } from "./modelos.ts";
 
 const AQUI = import.meta.dirname;
@@ -30,8 +31,9 @@ export const INSTALADO = existsSync(UV);
 export const programas = INSTALADO ? { oido: "", hooks: "", claude: "", opciones: ["-B"] } // -B: sin archivos sueltos en la carpeta del programa
   : { oido: join(AQUI, "oido/.venv/Scripts/python.exe"), hooks: join(AQUI, "../voz/.venv/Scripts/python.exe"), claude: "claude", opciones: [] };
 
-/** Entorno para Claude: usa la suscripción iniciada en Claude Code, nunca una clave de API de pago. */
-export const entornoDeClaude = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC)/i.test(k)));
+/** Entorno para Claude: usa la suscripción iniciada en Claude Code con esa cuenta, nunca una clave de API de pago. */
+export const entornoDeClaude = (cuenta = cuentas.actual()): NodeJS.ProcessEnv =>
+  ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC)/i.test(k))), ...cuentas.entorno(cuenta) });
 
 /* ---------- Utilidades ---------- */
 /** Error cuyo mensaje ya está escrito para el usuario. */
@@ -221,11 +223,19 @@ const powershell = (orden: string, env: NodeJS.ProcessEnv) =>
   // Los módulos de PowerShell 7, si se heredan, estorban al que trae Windows.
   ejecutar(POWERSHELL, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", orden], { ...env, PSModulePath: undefined });
 
-async function conSesion() {
+/** Si una cuenta tiene la sesión iniciada y, cuando se sabe, de quién es. Lo dice Claude Code: aquí no se lee ninguna credencial. */
+export async function sesionDe(cuenta = cuentas.actual()) {
   try {
-    const { salida } = await lanzar(programas.claude, ["auth", "status"], entornoDeClaude(), undefined, 15_000);
-    return JSON.parse(salida).loggedIn !== false;
-  } catch { return true; } // si no se puede saber, no se impide la entrada: Claude dirá qué ocurre
+    const { salida } = await lanzar(programas.claude, ["auth", "status"], entornoDeClaude(cuenta), undefined, 15_000);
+    const { loggedIn, email, orgId } = JSON.parse(salida);
+    return { iniciada: loggedIn !== false, titular: loggedIn && email ? `${email} ${orgId}` : "" };
+  } catch { return { iniciada: true, titular: "" }; } // si no se puede saber, no se impide la entrada: Claude dirá qué ocurre
+}
+/** Abre el inicio de sesión de Claude en una ventana propia, para la cuenta activa, y espera a que se cierre. */
+export async function abrirSesion() {
+  try {
+    await powershell("Start-Process -FilePath $env:JARVIS_PROGRAMA -ArgumentList auth, login, --claudeai -Wait", { ...entornoDeClaude(), JARVIS_PROGRAMA: programas.claude });
+  } catch (e) { console.error("No se ha podido abrir el inicio de sesión:", e); }
 }
 
 /* ---------- Pasos ---------- */
@@ -272,7 +282,7 @@ export function estado() {
     fase, aviso, entrando,
     pasos: [
       ...PASOS.map(({ nombre, situacion, detalle, avance }) => ({ nombre, situacion, detalle, avance })),
-      { nombre: "Sesión de Claude", situacion: fase === "lista" ? "lista" : fase === "sesion" ? "haciendo" : "pendiente", detalle: "", avance: undefined },
+      { nombre: ["Sesión de Claude", cuentas.rotulo()].filter(Boolean).join(", "), situacion: fase === "lista" ? "lista" : fase === "sesion" ? "haciendo" : "pendiente", detalle: "", avance: undefined },
     ],
   };
 }
@@ -310,7 +320,7 @@ export async function preparar(alTerminar: () => void) {
         throw e;
       }
     }
-    if (!await conSesion()) return pasarA("sesion");
+    if (!(await sesionDe()).iniciada) return pasarA("sesion");
     pasarA("lista");
     alTerminar();
   } catch (e) {
@@ -318,14 +328,12 @@ export async function preparar(alTerminar: () => void) {
     pasarA("error", explicar(e));
   } finally { ocupada = false; }
 }
-/** Abre el inicio de sesión de Claude en una ventana propia y, al cerrarse, vuelve a comprobar. */
+/** Durante la preparación: inicia la sesión y vuelve a comprobar. */
 export async function iniciarSesion(alTerminar: () => void) {
   if (fase !== "sesion" || entrando) return;
   entrando = true;
   aviso = "";
-  try {
-    await powershell("Start-Process -FilePath $env:JARVIS_PROGRAMA -ArgumentList auth, login, --claudeai -Wait", { ...entornoDeClaude(), JARVIS_PROGRAMA: programas.claude });
-  } catch (e) { console.error("No se ha podido abrir el inicio de sesión:", e); }
+  await abrirSesion();
   entrando = false;
   await preparar(alTerminar);
   if (fase === "sesion") aviso = "Todavía no hay una sesión iniciada.";

@@ -71,6 +71,8 @@ const enterado = new Set<string>(); // fallos de piezas que el usuario ya ha des
 
 function ficha(): Ficha | undefined {
   if (permisos.length) return { clase: "permiso", permiso: permisos[0], nota: notaDe(permisos[0]) };
+  if (sesion.falta && !enterado.has("claude" + piezas.claude?.detalle)) // por delante del aviso: sin sesión no se puede hacer nada
+    return { clase: "sesion", titulo: "Claude: falta iniciar sesión", texto: sesion.entrando ? "Termine en la ventana y en el navegador que se han abierto." : `${piezas.claude.detalle}. Se abrirán una ventana y el navegador: entre con esa cuenta.`, entrando: sesion.entrando };
   if (aviso) return { clase: "aviso", titulo: "Jarvis", texto: aviso };
   const escrito = $<HTMLInputElement>("texto").value.trim();
   if (porRevisar && escrito) return { clase: "revisar", titulo: porRevisar, texto: escrito };
@@ -95,7 +97,9 @@ oir<ParaLaPrincipal>(m => {
   if (m.tipo === "hola") publicar();
   if (m.tipo === "decidir" && permisos[0]?.id === m.id) decidir(m.permitir); // nunca sobre una petición distinta de la que se ve
   if (m.tipo === "enviar" && porRevisar) $<HTMLFormElement>("escribir").requestSubmit();
+  if (m.tipo === "entrar") entrar();
   if (m.tipo === "descartar") {
+    if (ficha()?.clase === "sesion") { enterado.add("claude" + piezas.claude.detalle); return publicar(); }
     if (aviso) return avisarFuera("");
     if (porRevisar) $<HTMLInputElement>("texto").value = porRevisar = "";
     else for (const k of IMPRESCINDIBLES) if (piezas[k]?.situacion === "error") enterado.add(k + piezas[k].detalle);
@@ -113,6 +117,8 @@ setInterval(() => {
 type Pieza = { situacion: "cargando" | "lista" | "error"; detalle: string };
 const piezas: Record<string, Pieza> = { micro: { situacion: "cargando", detalle: "Pedirá permiso la primera vez" } };
 const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", agentes: "Agentes", voz: "Voz", blender: "Blender", comfyui: "ComfyUI", escritorio: "Ventanas" };
+let sesion = { falta: false, entrando: false }; // de Claude, en la cuenta que se usa
+const entrar = () => { pedir("/sesion", "{}").catch(() => {}); };
 function pintarPiezas() {
   $("piezas").replaceChildren(...Object.keys(NOMBRES).filter(k => piezas[k]).map(k => {
     const li = document.createElement("li"), detalle = document.createElement("span");
@@ -120,6 +126,10 @@ function pintarPiezas() {
     li.textContent = NOMBRES[k];
     detalle.textContent = piezas[k].detalle;
     li.append(detalle);
+    if (k === "claude" && sesion.falta) {
+      const boton = Object.assign(document.createElement("button"), { textContent: sesion.entrando ? "Termine en el navegador" : "Iniciar sesión", disabled: sesion.entrando, onclick: entrar });
+      li.append(boton);
+    }
     return li;
   }));
 }
@@ -155,7 +165,10 @@ async function enviar(texto: string) {
   const r = await pedir("/mensaje", JSON.stringify({ texto, adjuntos })).catch(() => undefined);
   resolverArchivos(adjuntos, r?.ok ? "enviados" : r?.status === 422 ? "perdidos" : "pendientes");
   if (r?.status === 422) revisar(texto, "No he enviado el mensaje: los archivos ya no estaban disponibles.");
-  else if (!r?.ok) revisar(texto, "No he podido enviar el mensaje. ¿Sigue en marcha el servidor de la interfaz?");
+  else if (r?.status === 409) { // no hay sesión de Claude iniciada
+    for (const e of enterado) if (e.startsWith("claude")) enterado.delete(e);
+    revisar(texto, "No he enviado el mensaje: faltaba iniciar sesión en Claude.");
+  } else if (!r?.ok) revisar(texto, "No he podido enviar el mensaje. ¿Sigue en marcha el servidor de la interfaz?");
 }
 /** «conservar»: se calla para atender otra petición, sin cancelar los encargos en marcha. */
 function callar(conservar = false) {
@@ -232,6 +245,7 @@ eventos.onmessage = m => {
   const e = JSON.parse(m.data);
   if (e.tipo === "inicio") {
     Object.assign(piezas, e.piezas);
+    sesion = e.sesion ?? sesion;
     pintarPiezas();
     mostrarAjustes(e.ajustes);
     mostrarCarpeta(e.carpeta);
@@ -244,6 +258,8 @@ eventos.onmessage = m => {
   }
   if (e.tipo === "uso") { uso = e.uso; publicar(); }
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto); }
+  if (e.tipo === "cuenta") anotar("aviso", e.texto);
+  if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }
   if (e.tipo === "pieza") situar(e.pieza, e.situacion, e.detalle);
   if (e.tipo === "voz") alSonar(e);
   if (e.tipo === "carpeta") {
@@ -266,7 +282,7 @@ eventos.onmessage = m => {
   if (e.tipo === "respuesta") alResponder(e);
   if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? (e.herramienta.startsWith("mcp__escritorio__") ? "Colocando ventanas" : /^mcp__(blender|comfyui)__/.test(e.herramienta) ? `Usando ${NOMBRES[e.herramienta.split("__")[1]]}` : "Trabajando"));
 };
-eventos.onerror = () => { for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
+eventos.onerror = () => { sesion = { falta: false, entrando: false }; for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
 
 /* ---------- Permisos ---------- */
 const permisos: Permiso[] = [];

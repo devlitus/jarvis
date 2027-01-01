@@ -15,6 +15,7 @@
  * POST /carpeta     {"ruta": "..."}: cambia la carpeta de trabajo; sin ruta, abre el selector
  * POST /ajustes     {"modo": "auto|resumen|completo", "voz": true|false}
  * POST /mcp         herramientas del escritorio, para Claude (escritorio.ts)
+ * POST /sesion      abre el inicio de sesión de Claude, si falta en la cuenta activa (cuentas.ts)
  * GET  /figura      figura del escritorio; /panel, lo que muestra a su lado
  *
  * Instalado, mientras falte algo por descargar (preparacion.ts), la página es otra y solo se atiende esto:
@@ -23,7 +24,7 @@
  * POST /sesion      abre el inicio de sesión de Claude
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { homedir, tmpdir } from "node:os";
@@ -33,6 +34,7 @@ import { Readable } from "node:stream";
 import { Adjuntos, MAXIMO_BYTES, Rechazo } from "./adjuntos.ts";
 import { AGENTES, INDICACIONES_AGENTES, revisar } from "./agentes.ts";
 import { Carpetas, DATOS, elegirCarpeta, esAmplia } from "./carpetas.ts";
+import * as cuentas from "./cuentas.ts";
 import * as escritorio from "./escritorio.ts";
 import { avisoLimite } from "./limite.ts";
 import { describir, prepararMcp, separar, SERVIDORES, type Servidor } from "./mcp.ts";
@@ -106,6 +108,17 @@ function situar(pieza: Pieza, situacion: Situacion, detalle: string) {
   piezas[pieza] = { situacion, detalle };
   emitir({ tipo: "pieza", pieza, situacion, detalle });
 }
+let claudeEsta: { situacion: Situacion; detalle: string } = piezas.claude;
+function situarClaude(situacion: Situacion, detalle: string) {
+  claudeEsta = { situacion, detalle };
+  mostrarClaude();
+}
+/** La pieza de Claude dice además qué cuenta se usa. Sin sesión iniciada, lo demás no importa. */
+function mostrarClaude() {
+  const cuenta = cuentas.rotulo();
+  if (sinSesion) return situar("claude", "error", faltaSesion());
+  situar("claude", claudeEsta.situacion, [claudeEsta.detalle, cuenta, pendiente && `pasará a ${pendiente} al terminar`].filter(Boolean).join(" · "));
+}
 function ajustes() {
   const archivo = join(DATOS_VOZ, "MODO");
   const modo = existsSync(archivo) ? readFileSync(archivo, "utf8").trim().toLowerCase() : "auto";
@@ -148,19 +161,17 @@ function transcribir(audio: Buffer) {
 
 /* ---------- Permisos ---------- */
 // Deciden qué se consulta y qué cuenta como un «sí»: cambiarlos se consulta siempre, salvo tras un «sí a todo».
-const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "carpetas.ts", "preparacion.ts", "modelos.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts"].map(a => join(AQUI, a));
+const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "carpetas.ts", "cuentas.ts", "preparacion.ts", "modelos.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts"].map(a => join(AQUI, a));
 function protegido(ruta: string) {
-  let real = ruta;
-  try { real = realpathSync.native(ruta); } catch { /* todavía no existe */ }
-  return PROTEGIDOS.some(a => relative(realpathSync.native(a), real) === "");
+  const real = cuentas.rutaReal(ruta);
+  return PROTEGIDOS.some(a => relative(cuentas.rutaReal(a), real) === "");
 }
 /** Las notas de memoria y el modo de lectura son de Jarvis y no ejecutan nada: se escriben sin consultar. */
 function propio(ruta: string) {
-  let real = ruta;
-  try { real = realpathSync.native(ruta); } catch { /* todavía no existe */ }
-  if ([join(DATOS, "voz", "MODO"), memoria.notas].some(a => relative(a, real) === "")) return true;
-  // Solo <proyecto>\memory\<nota>.md dentro de ~/.claude/projects.
-  return /^(?!\.\.|[a-z]:)[^\\/]+[\\/]memory[\\/][^\\/]+\.md$/i.test(relative(join(homedir(), ".claude", "projects"), real));
+  const real = cuentas.rutaReal(ruta);
+  if ([join(DATOS, "voz", "MODO"), memoria.notas].some(a => relative(cuentas.rutaReal(a), real) === "")) return true;
+  // Solo <proyecto>\memory\<nota>.md dentro de ~/.claude/projects, adonde llevan también las demás cuentas.
+  return /^(?!\.\.|[a-z]:)[^\\/]+[\\/]memory[\\/][^\\/]+\.md$/i.test(relative(cuentas.rutaReal(join(homedir(), ".claude", "projects")), real));
 }
 /** Ruta dentro del programa de Jarvis, salvo su configuración y lo protegido. Lo demás lo modifica sin preguntar. */
 function delPrograma(ruta: string) {
@@ -187,7 +198,8 @@ const DESTRUCTIVOS = [
   "comfy *", // haría por otra vía lo que se consulta en sus herramientas
   ...["Set-Content", "Add-Content", "Out-File", "Copy-Item", "Move-Item", "Rename-Item"].flatMap(o => PROTEGIDOS.map(a => `${o} *${basename(a)}*`)),
   "Copy-Item *.jarvis*", "Move-Item *.jarvis*", // podrían llevar la memoria a un repositorio
-  ...PROTEGIDOS.map(a => `*>*${basename(a)}*`), // redirecciones
+  ...["Set-Content", "Add-Content", "Out-File", "New-Item", "Copy-Item", "Move-Item", "Rename-Item"].map(o => `${o} *cuentas*jcpm*`), // configuración de Claude Code
+  ...PROTEGIDOS.map(a => `*>*${basename(a)}*`), "*>*cuentas*jcpm*", // redirecciones
 ].map(orden => `PowerShell(${orden})`);
 // La memoria del usuario no sale del equipo: estos comandos se rechazan sin preguntar.
 const PROHIBIDOS = ["git add *.jarvis*", "git -C *.jarvis*", "git init *.jarvis*", "gh *.jarvis*"].map(orden => `PowerShell(${orden})`);
@@ -196,7 +208,7 @@ function recuperable(ruta: string) {
   const r = spawnSync("git", ["status", "--porcelain", "--ignored", "--", ruta], { cwd: carpetas.actual, encoding: "utf8", windowsHide: true });
   return r.status === 0 && !r.stdout.trim();
 }
-const contexto = () => ({ raiz: carpetas.actual, amplia: esAmplia(carpetas.actual), salida: SALIDA_COMFY, recuperable, protegido });
+const contexto = () => ({ raiz: carpetas.actual, amplia: esAmplia(carpetas.actual), salida: SALIDA_COMFY, recuperable, protegido: (ruta: string) => protegido(ruta) || cuentas.esConfiguracion(ruta) });
 /** Blender y ComfyUI: mcp.ts decide qué se consulta. Devuelve si ha preguntado. */
 function pedirPermisoMcp(id: string, uso: string, herramienta: string, entrada: any) {
   const { titulo, motivo, explicacion, detalle } = describir(herramienta, entrada, contexto());
@@ -254,8 +266,8 @@ function pedirPermiso(id: string, herramienta: string, entrada: any) {
     emitir({ tipo: "permitido", archivo });
     return responderPermiso(id, { behavior: "allow", updatedInput: entrada });
   }
-  // La configuración (.git, .claude, .mcp.json…) y los comandos se consultan siempre.
-  const corriente = (herramienta === "Edit" || herramienta === "Write") && !fuera && !relativa.split(/[\\/]/).some(p => p.startsWith("."));
+  // La configuración (.git, .claude, .mcp.json, la de cada cuenta…) y los comandos se consultan siempre.
+  const corriente = (herramienta === "Edit" || herramienta === "Write") && !fuera && !relativa.split(/[\\/]/).some(p => p.startsWith(".")) && !cuentas.esConfiguracion(ruta);
   const amplia = esAmplia(carpetas.actual);
   if (corriente && amplia) nota = `La carpeta abierta es muy amplia. ${nota}`.trim();
   // Crear y modificar no se consulta; perder texto que no está guardado en Git, sí.
@@ -345,8 +357,10 @@ const cola: string[] = []; // mensajes que esperan a que acabe el turno, para no
 let enTurno = false; // Claude está respondiendo, a un mensaje o al informe de un subagente
 let cortado = false; // se ha interrumpido un turno que no respondía a un mensaje
 let tareas = 0; // subagentes en marcha
+let enMarcha = 0; // también los comandos en segundo plano
 function atender(lista: { task_type: string; subagent_type?: string; description: string }[]) {
   const agentes = lista.filter(t => t.task_type === "local_agent");
+  enMarcha = lista.length;
   tareas = agentes.length;
   situar("agentes", tareas ? "cargando" : "lista", agentes.map(t => `${t.subagent_type}: ${t.description}`).join(" · ") || "Ninguno en marcha");
 }
@@ -367,21 +381,23 @@ function arrancarClaude() {
     "--permission-mode", "auto", "--permission-prompt-tool", "stdio",
     "--append-system-prompt", `${PERSONALIDAD}\n${INDICACIONES}\n${INDICACIONES_AGENTES}\n${memoria.indicaciones()}`,
     "--add-dir", adjuntos.carpeta, SALIDA_COMFY, memoria.carpeta,// los adjuntos se leen sin preguntar: el usuario ya los ha elegido
-    ...(sesion ? ["--resume", sesion] : []),
+    // Claude Code se niega a continuar con una cuenta lo hablado con otra si no se le indica. Aquí es lo que se quiere.
+    ...(sesion ? ["--resume", sesion, ...(cruzada ? ["--allow-account-switch"] : [])] : []),
   ], { cwd: carpetas.actual, env, windowsHide: true });
   claude = p;
   let fallo = "";
   p.stderr.on("data", d => { fallo = (fallo + d).slice(-2000); });
   p.stdin.on("error", () => {});
-  p.on("error", () => situar("claude", "error", "No se encuentra el programa claude"));
+  p.on("error", () => situarClaude("error", "No se encuentra el programa claude"));
   createInterface({ input: p.stdout }).on("line", linea => {
+    if (claude !== p) return; // se ha cambiado de carpeta o de cuenta
     let m: any;
     try { m = JSON.parse(linea); } catch { return; }
     if (m.type === "system" && m.subtype === "background_tasks_changed") atender(m.tasks);
     else if (m.type === "system" && m.subtype === "init") {
       enTurno = true;
       sesion = m.session_id;
-      situar("claude", "lista", m.model);
+      situarClaude("lista", m.model);
       for (const { name, status } of m.mcp_servers ?? []) if (Object.hasOwn(SERVIDORES, name)) {
         if (status === "connected") situar(name, "lista", name === "escritorio" ? "Abre y coloca programas" : "Herramientas listas; el programa debe estar abierto");
         else if (status === "pending") situar(name, "cargando", "Conectando");
@@ -428,9 +444,14 @@ function arrancarClaude() {
       const descartado = pedido ? turnos.shift()?.descartado : cortado || !String(m.result ?? "").trim();
       cortado = false;
       const texto = String(m.result ?? m.errors?.join(" ") ?? "Claude no ha podido responder");
-      const limite = bien ? undefined : avisoLimite(texto);
-      if (!descartado) emitir({ tipo: "respuesta", bien, texto: limite ?? texto });
-      if (!descartado && limite) decirAviso(limite);
+      const caducada = !bien && SESION_PERDIDA.test(texto);
+      const aviso = bien ? undefined : caducada ? `${faltaSesion()}, señor.` : avisoLimite(texto);
+      if (!descartado) emitir({ tipo: "respuesta", bien, texto: aviso ?? texto });
+      if (!descartado && aviso) decirAviso(aviso);
+      if (caducada) { sinSesion = true; mostrarSesion(); }
+      ultimoFin = Date.now();
+      if (bien) porProbar = false;
+      else if (porProbar && CONVERSACION_RECHAZADA.test(texto)) return olvidar();
       consumo.refrescar();
       const siguiente = cola.shift();
       if (siguiente !== undefined) enviarAClaude(siguiente);
@@ -447,8 +468,9 @@ function arrancarClaude() {
     for (const id of [...permisos.keys()]) retirarPermiso(id);
     if (codigo) {
       console.error(fallo);
-      situar("claude", "error", "Claude se ha detenido");
+      situarClaude("error", "Claude se ha detenido");
       emitir({ tipo: "respuesta", bien: false, texto: "Claude se ha detenido. " + fallo.trim().split("\n").at(-1) });
+      if (porProbar) olvidar();
     }
   });
 }
@@ -469,15 +491,129 @@ function enviarAClaude(texto: string) {
 function abrirCarpeta(ruta: string) {
   if (turnos.length || permisos.size || tareas) throw new Rechazo("Espere a que terminen la respuesta y los encargos para cambiar de carpeta");
   carpetas.abrir(ruta);
+  cerrarClaude();
+  todoPermitido = false; // el «sí a todo» no pasa de una carpeta a otra
+  conversacionNueva();
+  memoria.respaldar(COPIA_MEMORIA);
+  emitir({ tipo: "carpeta", carpeta: carpetas.estado() });
+}
+/** Vuelve a arrancar con el siguiente mensaje. */
+function cerrarClaude() {
   const anterior = claude;
   claude = undefined; // así su cierre no se toma por un fallo
   anterior?.kill();
-  todoPermitido = false; // el «sí a todo» no pasa de una carpeta a otra
+  enMarcha = 0;
+  situarClaude("cargando", "Se inicia con el primer mensaje");
+}
+function conversacionNueva() {
   sesion = "";
+  cruzada = porProbar = false;
   memoria.nueva();
-  memoria.respaldar(COPIA_MEMORIA);
-  situar("claude", "cargando", "Se inicia con el primer mensaje");
-  emitir({ tipo: "carpeta", carpeta: carpetas.estado() });
+}
+
+/* ---------- Cuenta de Claude ---------- */
+const MIRAR_MS = 2000;
+const GRACIA_MS = 3000; // tras una respuesta, para que Claude Code termine de guardarla
+const SESION_PERDIDA = /not logged in|login expired|please run \/login|failed to authenticate/i;
+const CONVERSACION_RECHAZADA = /no conversation found|session was started with|signature|thinking/i;
+let pendiente = ""; // cuenta elegida en el conmutador que se usará cuando no haya nada en curso
+let sinSesion = false; // en la cuenta activa no se ha iniciado sesión
+let entrando = false; // está abierta la ventana para iniciarla
+let sesionComprobada: Promise<void> = Promise.resolve();
+let ultimoFin = 0; // cuándo terminó la última respuesta
+let cruzada = false; // la conversación empezó con otra cuenta
+let porProbar = false; // y esta todavía no ha respondido en ella
+const repetidas = new Set<string>(); // cuentas de las que ya se ha avisado que son la misma que otra
+
+const faltaSesion = () => `No hay ninguna sesión de Claude iniciada${cuentas.rotulo() && ` en la ${cuentas.rotulo()}`}`;
+const decirQueFalta = () => decirAviso(`${faltaSesion()}, señor. Puede iniciarla desde el panel.`);
+const estadoSesion = () => ({ falta: sinSesion, entrando });
+function mostrarSesion() {
+  emitir({ tipo: "sesion", sesion: estadoSesion() });
+  mostrarClaude();
+}
+function avisar(texto: string) {
+  emitir({ tipo: "aviso", texto });
+  decirAviso(texto);
+}
+/** Sigue al conmutador. Con «ya», porque va a enviarse un mensaje, no espera a que pase la gracia. */
+function revisarCuenta(ya = false) {
+  const elegida = cuentas.elegida();
+  const nueva = elegida && elegida !== cuentas.actual() ? elegida : "";
+  const ocupado = enTurno || turnos.length || permisos.size || enMarcha;
+  if (nueva && !ocupado && (ya || Date.now() - ultimoFin > GRACIA_MS)) return cambiarCuenta(nueva);
+  if (nueva === pendiente) return;
+  pendiente = nueva;
+  mostrarClaude();
+}
+/** La conversación y el consumo pasan a la otra cuenta. */
+function cambiarCuenta(nueva: string) {
+  cuentas.usar(nueva);
+  pendiente = "";
+  sinSesion = false;
+  if (!lista) { // instalado y sin terminar de prepararse: puede que solo faltara la sesión de la otra
+    if (preparacion.estado().fase === "sesion") preparacion.preparar(iniciar);
+    return;
+  }
+  cerrarClaude();
+  mostrarSesion();
+  consumo.reiniciar();
+  if (sesion && !cuentas.tieneConversacion(sesion)) {
+    conversacionNueva();
+    avisar(`Uso la ${cuentas.rotulo()}. La conversación anterior no está disponible en ella, así que empiezo una nueva, señor.`);
+  } else {
+    cruzada = porProbar = Boolean(sesion);
+    emitir({ tipo: "cuenta", texto: `Claude: ${cuentas.rotulo()}` });
+  }
+  comprobarSesion();
+}
+/** La cuenta nueva no admite lo hablado con la anterior: lo siguiente empieza otra conversación. */
+function olvidar() {
+  cerrarClaude();
+  turnos.length = cola.length = 0;
+  enTurno = false;
+  conversacionNueva();
+  avisar(`La conversación no puede continuar con la ${cuentas.rotulo()}. Repita el mensaje, señor, y empezaré una nueva.`);
+}
+function comprobarSesion() {
+  return sesionComprobada = (async () => {
+    const cuenta = cuentas.actual(), rotulo = cuentas.rotulo();
+    const [esta, ...resto] = await Promise.all([cuenta, ...rotulo ? cuentas.otras() : []].map(c => preparacion.sesionDe(c)));
+    if (cuenta !== cuentas.actual()) return; // ha cambiado mientras tanto
+    const faltaba = sinSesion;
+    sinSesion = !esta.iniciada;
+    mostrarSesion();
+    if (sinSesion && !faltaba) decirQueFalta();
+    const igual = esta.titular && cuentas.otras()[resto.findIndex(o => o.titular === esta.titular)];
+    if (!igual || repetidas.has(cuenta)) return;
+    repetidas.add(cuenta);
+    avisar(`Las cuentas ${cuenta} y ${igual} tienen iniciada la misma sesión de Claude, señor: gastan la misma cuota.`);
+  })();
+}
+/** Abre el inicio de sesión para la cuenta activa y, al cerrarse, vuelve a comprobar. */
+async function iniciarSesion() {
+  if (!sinSesion || entrando) return;
+  entrando = true;
+  mostrarSesion();
+  const cuenta = cuentas.actual();
+  await preparacion.abrirSesion();
+  entrando = false;
+  if (cuenta !== cuentas.actual()) return mostrarSesion();
+  repetidas.delete(cuenta);
+  await comprobarSesion();
+  if (sinSesion) return;
+  if (!enTurno && !permisos.size && !enMarcha) cerrarClaude(); // el que hubiera sigue con la sesión caducada
+  consumo.reiniciar();
+}
+/** Antes de enviar un mensaje: por qué no se puede, o nada. */
+async function impedimento() {
+  revisarCuenta(true);
+  const faltaba = sinSesion;
+  await sesionComprobada;
+  if (sinSesion && !entrando) await comprobarSesion(); // puede haberse iniciado fuera de Jarvis
+  if (!sinSesion) return "";
+  if (faltaba) decirQueFalta(); // si se acaba de descubrir, ya se ha dicho
+  return `${faltaSesion()}.`;
 }
 /** Con «conservar» (al dictar o escribir) no se interrumpe si hay subagentes: la interrupción los cancelaría. */
 async function callar(soloVoz: boolean, conservar = false) {
@@ -514,9 +650,8 @@ async function decirAviso(texto: string) {
     await new Promise(r => setTimeout(r, 500)); // la voz está arrancando
   }
 }
-const consumo = new Consumo(() => ({ programa: programas.claude, env: preparacion.entornoDeClaude() }), DATOS,
-  () => emitir({ tipo: "uso", uso: consumo.actual ?? null }),
-  texto => { emitir({ tipo: "aviso", texto }); decirAviso(texto); });
+const consumo = new Consumo(() => ({ programa: programas.claude, env: preparacion.entornoDeClaude(), cuenta: cuentas.actual(), rotulo: cuentas.rotulo() }), DATOS,
+  () => emitir({ tipo: "uso", uso: consumo.actual ?? null }), avisar);
 let preguntado = ""; // permiso cuya pregunta ya se ha dicho
 /** Pregunta en voz alta por el primer permiso pendiente. De uno en uno: si no, se escucharía la respuesta con otra pregunta sonando. */
 function preguntarPermiso() {
@@ -595,6 +730,8 @@ function iniciar() {
   arrancarOido();
   despertarVoz();
   seguirVoz();
+  mostrarClaude();
+  comprobarSesion();
   consumo.refrescar();
 }
 
@@ -622,7 +759,7 @@ const servidor = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" });
       paginas.add(res);
       req.on("close", () => paginas.delete(res));
-      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
+      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
     }
     // Claude pregunta si hay un canal de avisos: no lo hay.
     if (ruta === "/mcp" && req.method !== "POST") return responder(res, 405, { error: "Solo admite POST" });
@@ -647,11 +784,14 @@ const servidor = createServer(async (req, res) => {
       const texto = String(datos.texto ?? "").trim();
       const ids = Array.isArray(datos.adjuntos) ? datos.adjuntos.map(String) : [];
       if (!texto && !ids.length) return responder(res, 400, { error: "Mensaje vacío" });
+      const error = await impedimento();
+      if (error) return responder(res, 409, { error });
       const nombres = adjuntos.nombres(ids); // antes de enviarlos: después dejan de estar pendientes
       preguntar(adjuntos.acompanar(texto, ids));
       memoria.anotar("Usuario", [texto, ...nombres.map(n => `Adjunto: «${n}»`)].filter(Boolean).join("\n"), carpetas.actual);
       return responder(res, 202, { ok: true });
     }
+    if (ruta === "/sesion") { iniciarSesion(); return responder(res, 202, { ok: true }); }
     if (ruta === "/quitar") {
       const hecho = adjuntos.quitar(String(datos.id));
       return responder(res, hecho ? 200 : 409, hecho ? { ok: true } : { error: "Ese archivo ya no está pendiente" });
@@ -696,6 +836,8 @@ servidor.listen(PUERTO, "127.0.0.1", () => {
   memoria.respaldar(COPIA_MEMORIA);
   process.on("exit", () => memoria.respaldar(COPIA_MEMORIA));
   for (const senal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(senal, () => process.exit(0));
+  if (cuentas.rotulo()) cuentas.usar(cuentas.actual()); // queda anotada para el próximo arranque
+  setInterval(revisarCuenta, MIRAR_MS);
   if (INSTALADO) preparacion.preparar(iniciar);
   else iniciar();
 });

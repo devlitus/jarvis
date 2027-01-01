@@ -205,6 +205,15 @@ El aro que rodea la figura se llena con lo gastado de la ventana de 5 horas de l
 
 El dato sale de la orden [`/usage`](https://code.claude.com/docs/en/agent-sdk/typescript) de Claude Code, que no gasta cuota. Se consulta cada cinco minutos y después de cada respuesta. Si no está disponible, no hay aro. Anthropic declara experimental su formato: una actualización de Claude Code podría dejarlo sin dato.
 
+#### Cuentas de Claude
+
+Si existe Claude Account Switcher, el conmutador de cuentas de Claude Desktop, Jarvis usa la cuenta que esté activa en él, `dev` o `jcpm`. Del conmutador solo lee el nombre, en `%LOCALAPPDATA%\ClaudeAccountSwitcher\v2\state.json` (u otra ruta definida en `JARVIS_CONMUTADOR`). Si no puede leerlo o no conoce la cuenta, sigue con la que tenía.
+
+- La cuenta en uso se ve en «Comprobación», junto a Claude. El cambio se aplica en unos segundos; si hay una respuesta, un permiso, un subagente o un comando en segundo plano, cuando terminen.
+- `dev` es la sesión habitual de Claude Code, en `~/.claude`. `jcpm` tiene la suya en `~/.jarvis/cuentas/jcpm`, mediante [`CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/authentication), y hay que iniciarla una vez: cuando falta, Jarvis lo dice y el panel y «Comprobación» muestran «Iniciar sesión». En el navegador, compruebe que entra con esa cuenta.
+- La conversación continúa al cambiar, así que lo ya hablado se envía también a la otra cuenta. Si no se puede continuar, Jarvis avisa y empieza una nueva.
+- Las dos comparten el `CLAUDE.md` global, las reglas, las conversaciones, la memoria de los proyectos y los ajustes de la lista `AJUSTES`, en `interfaz/cuentas.ts`. No comparten la sesión, los plugins ni las skills.
+
 #### Carpeta de trabajo
 
 Jarvis puede trabajar en cualquier carpeta. Se elige arriba a la izquierda, recuerda las últimas y al cambiar empieza una conversación nueva. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
@@ -232,7 +241,7 @@ Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de Powe
 
 - Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
 - Modificar los archivos de Jarvis que deciden estos permisos (`PROTEGIDOS`, en `interfaz/servidor.ts`).
-- Modificar la configuración (`.git`, `.claude`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.jarvis/memoria/notas.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
+- Modificar la configuración (`.git`, `.claude`, `~/.jarvis/cuentas`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.jarvis/memoria/notas.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
 - Ejecutar los comandos destructivos de la lista `DESTRUCTIVOS`, en `interfaz/servidor.ts`: borrar archivos, descartar cambios de Git, `push --force`…
 
 El resto de los comandos los revisa el modo automático de Claude Code. La lista no lo cubre todo: un script o una llamada a .NET que borre archivos puede ejecutarse sin preguntar.
@@ -322,6 +331,7 @@ interfaz/
   instalador/         Genera el instalador de Windows
   escritorio.ts       Herramientas para abrir y colocar programas
   uso.ts              Consumo de la ventana de 5 horas de Claude
+  cuentas.ts          Cuenta de Claude en uso y qué comparte con la otra
   web/                Páginas: conversación, figura y panel
   src-tauri/          Aplicación de escritorio: figura, tecla para hablar, icono y ventanas
   oido/               Transcripción local con Whisper

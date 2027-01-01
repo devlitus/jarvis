@@ -5,14 +5,17 @@
  * https://code.claude.com/docs/en/agent-sdk/typescript (usage_report). Se pide en un proceso aparte para no mezclarlo con
  * la conversación. Aquí no se lee ninguna credencial. Su forma está declarada experimental: si cambia o falta, no hay cifra.
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { SIN_LIMPIEZA } from "./cuentas.ts";
 
 /** «porcentaje», de 0 a 100; «hora», a la que se renueva, si se sabe. */
 export type Uso = { porcentaje: number; hora: string };
 type Lectura = { porcentaje: number; renueva?: Date };
+/** Con qué se consulta. «rotulo» es la cuenta como se le dice al usuario, si hay varias. */
+type Origen = { programa: string; env: NodeJS.ProcessEnv; cuenta: string; rotulo: string };
 
 const CADA_MS = 5 * 60_000; // también la gastan otras sesiones de Claude
 const MINIMO_MS = 45_000; // entre una consulta y otra, aunque lleguen muchas respuestas seguidas
@@ -35,16 +38,16 @@ const horaDe = (d?: Date) => d ? d.toLocaleTimeString("es-ES", { hour: "numeric"
 
 export class Consumo {
   actual: Uso | undefined;
-  #claude: () => { programa: string; env: NodeJS.ProcessEnv };
+  #claude: () => Origen;
   #datos: string;
   #alCambiar: () => void;
   #avisar: (texto: string) => void;
   #ultima = 0; // última consulta
   #reloj: NodeJS.Timeout | undefined;
   #caducidad: NodeJS.Timeout | undefined;
-  #consultando = false;
+  #consulta: ChildProcess | undefined; // la que está en curso
 
-  constructor(claude: () => { programa: string; env: NodeJS.ProcessEnv }, datos: string, alCambiar: () => void, avisar: (texto: string) => void) {
+  constructor(claude: () => Origen, datos: string, alCambiar: () => void, avisar: (texto: string) => void) {
     this.#claude = claude;
     this.#datos = datos;
     this.#alCambiar = alCambiar;
@@ -52,39 +55,52 @@ export class Consumo {
   }
   /** Consulta ahora, o en cuanto pase el mínimo, y después cada cierto tiempo. */
   refrescar() {
-    if (!this.#consultando) this.#programar(Math.max(0, this.#ultima + MINIMO_MS - Date.now()));
+    if (!this.#consulta) this.#programar(Math.max(0, this.#ultima + MINIMO_MS - Date.now()));
+  }
+  /** Se usa otra cuenta: la cifra de la anterior deja de valer, también la que esté por llegar. */
+  reiniciar() {
+    clearTimeout(this.#caducidad);
+    const anterior = this.#consulta;
+    this.#consulta = undefined; // así su resultado no se anota
+    anterior?.kill();
+    this.#ultima = 0;
+    this.#poner(undefined);
+    this.refrescar();
   }
   #programar(ms: number) {
     clearTimeout(this.#reloj);
-    this.#reloj = setTimeout(async () => {
-      this.#consultando = true;
+    this.#reloj = setTimeout(() => {
       this.#ultima = Date.now();
-      const lectura = await this.#consultar();
-      this.#consultando = false;
-      if (lectura) this.#anotar(lectura);
-      const falta = lectura?.renueva ? lectura.renueva.getTime() - Date.now() + 5000 : Infinity;
-      this.#programar(Math.max(MINIMO_MS, Math.min(CADA_MS, falta))); // al renovarse, el aro se vacía enseguida
+      const { programa, env, cuenta, rotulo } = this.#claude();
+      this.#consultar(programa, env, lectura => {
+        if (lectura) this.#anotar(lectura, cuenta, rotulo);
+        const falta = lectura?.renueva ? lectura.renueva.getTime() - Date.now() + 5000 : Infinity;
+        this.#programar(Math.max(MINIMO_MS, Math.min(CADA_MS, falta))); // al renovarse, el aro se vacía enseguida
+      });
     }, ms);
   }
-  #consultar() {
-    return new Promise<Lectura | undefined>(r => {
-      const { programa, env } = this.#claude();
-      // Sin ajustes, hooks, herramientas ni servidores, y sin dejar la sesión guardada.
-      const p = spawn(programa, ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
-        "--setting-sources", "", "--strict-mcp-config", "--tools", ""], { cwd: this.#datos, env, windowsHide: true, timeout: LIMITE_MS, stdio: ["ignore", "pipe", "ignore"] });
-      let lectura: Lectura | undefined;
-      createInterface({ input: p.stdout }).on("line", l => { lectura ??= leerUso(l); });
-      p.on("error", () => r(undefined));
-      p.on("close", () => r(lectura));
-    });
+  #consultar(programa: string, env: NodeJS.ProcessEnv, alTerminar: (lectura?: Lectura) => void) {
+    // Sin ajustes, hooks, herramientas ni servidores, sin dejar la sesión guardada y sin borrar las antiguas.
+    const p = spawn(programa, ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+      "--setting-sources", "", "--settings", JSON.stringify(SIN_LIMPIEZA), "--strict-mcp-config", "--tools", ""], { cwd: this.#datos, env, windowsHide: true, timeout: LIMITE_MS, stdio: ["ignore", "pipe", "ignore"] });
+    this.#consulta = p;
+    let lectura: Lectura | undefined;
+    createInterface({ input: p.stdout }).on("line", l => { lectura ??= leerUso(l); });
+    const acabar = (l?: Lectura) => {
+      if (this.#consulta !== p) return; // ya ha acabado, o era de otra cuenta
+      this.#consulta = undefined;
+      alTerminar(l);
+    };
+    p.on("error", () => acabar());
+    p.on("close", () => acabar(lectura));
   }
-  #anotar({ porcentaje, renueva }: Lectura) {
+  #anotar({ porcentaje, renueva }: Lectura, cuenta: string, rotulo: string) {
     this.#poner({ porcentaje, hora: horaDe(renueva) });
     clearTimeout(this.#caducidad);
     this.#caducidad = setTimeout(() => this.#poner(undefined), CADUCA_MS);
-    if (porcentaje >= AVISO && renueva && !this.#avisada(renueva)) {
+    if (porcentaje >= AVISO && renueva && !this.#avisada(renueva, cuenta)) {
       const hora = horaDe(renueva);
-      this.#avisar(`Señor, lleva gastado el ${porcentaje} por ciento de la ventana de cinco horas de Claude. Se renueva a ${/^1:/.test(hora) ? "la" : "las"} ${hora}.`);
+      this.#avisar(`Señor, lleva gastado el ${porcentaje} por ciento de la ventana de cinco horas de Claude${rotulo && `, ${rotulo}`}. Se renueva a ${/^1:/.test(hora) ? "la" : "las"} ${hora}.`);
     }
   }
   #poner(uso: Uso | undefined) {
@@ -92,15 +108,18 @@ export class Consumo {
     this.actual = uso;
     this.#alCambiar();
   }
-  /** Si ya se avisó en esta ventana, también antes de reiniciar Jarvis. Si no, lo anota. */
-  #avisada(renueva: Date) {
+  /** Si ya se avisó en esta ventana de esa cuenta, también antes de reiniciar Jarvis. Si no, lo anota. */
+  #avisada(renueva: Date, cuenta: string) {
     const archivo = join(this.#datos, "uso.json");
+    let avisadas: Record<string, string> = {};
     try {
-      if (Math.abs(new Date(JSON.parse(readFileSync(archivo, "utf8")).avisada).getTime() - renueva.getTime()) < MISMA_VENTANA_MS) return true;
+      const { avisada, avisadas: porCuenta } = JSON.parse(readFileSync(archivo, "utf8"));
+      avisadas = { ...porCuenta ?? { dev: avisada } }; // antes solo se usaba la predeterminada
+      if (Math.abs(new Date(avisadas[cuenta]).getTime() - renueva.getTime()) < MISMA_VENTANA_MS) return true;
     } catch { /* todavía no se ha avisado nunca */ }
     try {
       mkdirSync(this.#datos, { recursive: true });
-      writeFileSync(archivo, JSON.stringify({ avisada: renueva.toISOString() }));
+      writeFileSync(archivo, JSON.stringify({ avisadas: { ...avisadas, [cuenta]: renueva.toISOString() } }));
     } catch (e) { console.error("No se ha podido anotar el aviso de consumo:", e); }
     return false;
   }
