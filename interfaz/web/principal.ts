@@ -271,7 +271,8 @@ eventos.onmessage = m => {
   if (e.tipo === "voz") alSonar(e);
   if (e.tipo === "carpeta") {
     mostrarCarpeta(e.carpeta);
-    $("mensajes").replaceChildren(); // empieza una conversación nueva
+    $("mensajes").replaceChildren(); // lo de la carpeta anterior no se mezcla
+    if (e.retomada) anotar("aviso", "Continúa la conversación anterior de esta carpeta.");
     poner("reposo", "A la espera", `Trabajo en ${e.carpeta.nombre}.`);
   }
   if (e.tipo === "permiso") {

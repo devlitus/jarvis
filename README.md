@@ -222,11 +222,18 @@ Si existe Claude Account Switcher, el conmutador de cuentas de Claude Desktop, J
 
 #### Carpeta de trabajo
 
-Jarvis puede trabajar en cualquier carpeta. Se elige arriba a la izquierda, recuerda las últimas y al cambiar empieza una conversación nueva. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
+Jarvis puede trabajar en cualquier carpeta. Se elige arriba a la izquierda y recuerda las últimas. Al volver a una, continúa su última conversación, si la cuenta en uso la conserva; la pantalla no recupera lo ya dicho. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
 
 En una carpeta muy amplia (un disco entero, la del usuario o las del sistema) pregunta antes de cada cambio de archivos. En una sin Git pregunta más, porque lo que se borre no se puede recuperar.
 
-Los ajustes, los registros de la voz y lo que genera ComfyUI se guardan en `~/.jarvis`. Para usar otra ubicación, defina `JARVIS_DATOS`.
+En la aplicación de escritorio también se cambia de palabra: «vamos al proyecto mi-proyecto», o con su ruta completa; si pide una conversación nueva, la empieza. El cambio ocurre cuando termina de responder.
+
+- Busca el nombre entre las carpetas recientes y, si no está, junto a ellas y en la raíz de sus discos, sin distinguir tildes, mayúsculas ni separadores. Si hay varias, pregunta cuál. No crea carpetas.
+- A una reciente cambia sin preguntar. A cualquier otra pide un «permítelo», porque allí modificará archivos sin preguntar.
+- No cambia de palabra a carpetas muy amplias, de red, cuyo nombre o el de alguna superior empiece por `.` o `$`, ni a las de datos de Jarvis.
+- No cambia con subagentes o comandos en marcha. Lo que diga mientras cambia se envía ya en el proyecto nuevo; interrumpir la respuesta anula el cambio.
+
+Los ajustes, los registros de la voz, la conversación de cada carpeta (`conversaciones.json`) y lo que genera ComfyUI se guardan en `~/.jarvis`. Para usar otra ubicación, defina `JARVIS_DATOS`.
 
 #### Memoria
 
@@ -335,6 +342,7 @@ CLAUDE.md             Personalidad e instrucciones de voz para Claude
 interfaz/
   servidor.ts         Une la página, el dictado, Claude y la voz
   memoria.ts          Notas y conversaciones guardadas
+  proyectos.ts        Busca el proyecto que se pide y recuerda su conversación
   agentes.ts          Subagentes: modelo y esfuerzo de cada uno
   worktrees.ts        Copias de trabajo de Git para los subagentes
   adjuntos.ts         Valida y guarda los archivos que se envían a Claude

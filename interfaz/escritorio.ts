@@ -76,7 +76,7 @@ export function buscar(pedido: string, lista: Programa[]) {
 }
 // Documentos que se ven o se escuchan. Nada que pueda ejecutarse: programas, guiones, accesos directos, páginas ni documentos con macros.
 const DOCUMENTOS = /^\.(txt|md|log|csv|json|pdf|png|jpe?g|gif|webp|bmp|docx|xlsx|pptx|mp3|wav|flac|ogg|m4a|mp4|mkv|mov|webm)$/i;
-class Aviso extends Error {}
+export class Aviso extends Error {}
 async function resolver(que: string): Promise<{ destino: string; nombre: string }> {
   if (isAbsolute(que)) {
     if (!/^[a-z]:[\\/]/i.test(que)) throw new Aviso("Solo abro carpetas y documentos de este equipo.");
@@ -123,6 +123,11 @@ async function elegir(id: unknown) {
 }
 const ladoDe = (x: unknown): Lado | undefined => x === "izquierda" || x === "derecha" ? x : undefined;
 
+/* ---------- Proyecto ---------- */
+// Cambiar de carpeta es cosa del servidor, que lo registra al arrancar: aquí solo se ofrece la herramienta.
+let cambiarProyecto: (nombre: string, nueva: boolean) => string = () => { throw new Aviso("No se puede cambiar de proyecto."); };
+export function alCambiarProyecto(hacer: typeof cambiarProyecto) { cambiarProyecto = hacer; }
+
 const LADO = { type: "string", enum: ["izquierda", "derecha"], description: "Solo si el usuario lo pide; si falta, se elige el que convenga." };
 const VENTANA = { type: "string", description: "Identificador que da «ventanas». Si falta, la última que se ha abierto o colocado." };
 type Herramienta = { description: string; inputSchema: object; usar: (e: any) => Promise<string> };
@@ -160,6 +165,14 @@ const HERRAMIENTAS: Record<string, Herramienta> = {
       await relevar(forma === "ampliada");
       return forma === "ampliada" ? "La interfaz ampliada está abierta." : "La interfaz ampliada está cerrada: queda la figura.";
     },
+  },
+  proyecto: {
+    description: "Cambia la carpeta de trabajo a otro proyecto y retoma su última conversación: «vamos al proyecto tal». El cambio ocurre al acabar su respuesta.",
+    inputSchema: { type: "object", required: ["nombre"], properties: {
+      nombre: { type: "string", description: "Nombre del proyecto tal como lo dice el usuario, o ruta completa de su carpeta." },
+      nueva: { type: "boolean", description: "Solo si el usuario pide empezar una conversación nueva en vez de continuar la última." },
+    } },
+    usar: async ({ nombre, nueva }) => cambiarProyecto(String(nombre ?? ""), nueva === true),
   },
   dejar_solo: {
     description: "«Deja solo este»: minimiza todas las demás ventanas, sin cerrar ninguna. Solo cuando el usuario lo pida.",
