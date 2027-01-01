@@ -87,6 +87,8 @@ def main() -> None:
     archivo = DATOS / "MODO"
     elegido = archivo.read_text(encoding="utf-8").strip().lower() if archivo.exists() else "auto"
     mensaje = entrada.get("last_assistant_message") or ""
+    if mensaje.lstrip().startswith("<relevo>"):
+        return  # resumen interno para la sesión siguiente (interfaz/servidor.ts)
     modo, texto = "completo", completo(mensaje)
     if elegido == "resumen" or not texto or (elegido != "completo" and len(texto) > MAX_COMPLETO):
         modo, texto = "resumen", resumen(mensaje)

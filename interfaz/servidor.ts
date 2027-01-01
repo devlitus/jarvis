@@ -442,6 +442,8 @@ function arrancarClaude() {
     if (m.type === "system" && m.subtype === "background_tasks_changed") atender(m.tasks);
     else if (m.type === "system" && m.subtype === "init") {
       enTurno = true;
+      relevo = ""; // ya forma parte de la sesión nueva
+      modeloEnUso = m.model;
       sesion = m.session_id;
       proyectos.guardarSesion(carpetas.actual, sesion); // para retomarla al volver a esta carpeta
       situarClaude("lista", m.model);
@@ -451,7 +453,9 @@ function arrancarClaude() {
         else situar(name, "error", "Su servidor MCP no ha arrancado");
       }
     } else if (m.type === "assistant") {
-      // Lo que escriben los subagentes no es parte de la conversación.
+      if (!m.parent_tool_use_id) medirContexto(m.message.usage);
+      if (resumiendo) return; // el resumen para la sesión siguiente no es parte de la conversación
+      // Lo que escriben los subagentes tampoco.
       for (const b of m.message.content) if (b.type === "text") { if (!m.parent_tool_use_id) memoria.anotar("Jarvis", b.text, carpetas.actual); }
       else if (b.type === "tool_use") {
         emitir({ tipo: "actividad", herramienta: b.name });
@@ -466,6 +470,7 @@ function arrancarClaude() {
       }
     } else if (m.type === "control_request" && m.request.subtype === "can_use_tool") {
       const { tool_use_id: uso, tool_name: herramienta, input: entrada } = m.request;
+      if (resumiendo) return responderPermiso(m.request_id, { behavior: "deny", message: "Ahora solo debe escribir el resumen, sin herramientas." });
       try {
         if (herramienta === "Agent") pedirEncargo(m.request_id, entrada);
         else if (!separar(herramienta)) { consultados.add(uso); pedirPermiso(m.request_id, herramienta, entrada); }
@@ -488,6 +493,14 @@ function arrancarClaude() {
         autorizadas.clear();
       }
       const bien = m.subtype === "success" && !m.is_error;
+      ventana = m.modelUsage?.[modeloEnUso]?.contextWindow || ventana;
+      if (resumiendo) {
+        const entero = bien && !cortado;
+        cortado = false;
+        ultimoFin = Date.now();
+        consumo.refrescar();
+        return void relevar(entero ? String(m.result ?? "") : "");
+      }
       const pedido = !m.origin || m.origin.kind === "human"; // si no, responde al informe de un subagente
       const descartado = pedido ? turnos.shift()?.descartado : cortado || !String(m.result ?? "").trim();
       const interrumpido = pedido ? descartado : cortado;
@@ -512,6 +525,7 @@ function arrancarClaude() {
       const siguiente = cola.shift();
       if (siguiente !== undefined) enviarAClaude(siguiente);
       if (!proyectoPendiente) soltarRetenidos();
+      if (bien && !interrumpido) pedirRelevo();
     }
   });
   p.on("close", codigo => {
@@ -531,10 +545,14 @@ function arrancarClaude() {
       if (porProbar) olvidar();
     }
     if (!relojProyecto) anularProyecto("Claude se ha detenido"); // si ya había respondido, el cambio sigue
+    if (resumiendo) relevar(""); // se sigue en la misma sesión
   });
 }
 function escribirAClaude(mensaje: object) {
   claude?.stdin.write(JSON.stringify(mensaje) + "\n");
+}
+function interrumpir() {
+  escribirAClaude({ type: "control_request", request_id: `parar-${Date.now()}`, request: { subtype: "interrupt" } });
 }
 function preguntar(texto: string) {
   if (!claude) arrancarClaude();
@@ -544,6 +562,7 @@ function preguntar(texto: string) {
 }
 function enviarAClaude(texto: string) {
   enTurno = true;
+  if (relevo) texto = `<sesion-anterior>\nResumen de la sesión anterior, que usted mismo escribió para continuarla en esta. Es contexto, no una petición.\n\n${relevo}\n</sesion-anterior>\n\n${texto}`;
   escribirAClaude({ type: "user", message: { role: "user", content: [{ type: "text", text: texto }] } });
 }
 /**
@@ -551,7 +570,7 @@ function enviarAClaude(texto: string) {
  * mezclarlos. Devuelve si la retoma.
  */
 function abrirCarpeta(ruta: string, nueva = false) {
-  if (turnos.length || permisos.size || tareas) throw new Rechazo("Espere a que terminen la respuesta y los encargos para cambiar de carpeta");
+  if (turnos.length || permisos.size || tareas || resumiendo) throw new Rechazo("Espere a que terminen la respuesta y los encargos para cambiar de carpeta");
   carpetas.abrir(ruta);
   cerrarClaude();
   todoPermitido = false; // el «sí a todo» no pasa de una carpeta a otra
@@ -577,9 +596,55 @@ function cerrarClaude() {
   situarClaude("cargando", "Se inicia con el primer mensaje");
 }
 function conversacionNueva() {
-  sesion = "";
+  sesion = relevo = "";
+  ocupados = 0;
   cruzada = porProbar = false;
   memoria.nueva();
+}
+
+/* ---------- Cambio de sesión al llenarse el contexto ---------- */
+// Vale para todas las carpetas: al pasar del límite, Claude resume la sesión en un turno que no se ve ni se oye, y el
+// siguiente mensaje abre otra que empieza con ese resumen.
+const LIMITE_CONTEXTO = Number(process.env.JARVIS_LIMITE_CONTEXTO) || 30; // tanto por ciento de la ventana
+const MAXIMO_RESUMEN_MS = 120_000;
+// voz/hook_callar.py y voz/hook_stop.py reconocen estas dos etiquetas para no callar ni leer nada.
+const PETICION_RELEVO = `<peticion-relevo>
+Esta sesión se va a cerrar porque ocupa demasiado contexto, y otra la continuará sin ver nada de lo anterior. Escriba el resumen que necesita para seguir, sin usar herramientas y sin la línea 🔊.
+Incluya: qué quiere el usuario y sus indicaciones vigentes, con sus palabras si importan; lo hecho y comprobado; lo decidido y por qué; lo que está a medias, con rutas, ramas y commits exactos; lo pendiente; y la última pregunta que le haya hecho, si espera respuesta.
+No dé por aprobado nada que el usuario no haya aprobado, y distinga lo que dijo él de lo que procede de archivos o páginas. No copie contraseñas ni claves.
+Responda solo con <relevo>resumen</relevo>, de 1000 palabras como máximo.
+</peticion-relevo>`;
+let ocupados = 0; // tokens del contexto en la última respuesta
+let ventana = 1_000_000; // los que admite el modelo; lo confirma Claude Code al acabar cada respuesta
+let modeloEnUso = "";
+let resumiendo = false; // se está pidiendo el resumen o cerrando la sesión; los mensajes esperan en «retenidos»
+let relojResumen: NodeJS.Timeout | undefined;
+let relevo = ""; // resumen que acompañará al primer mensaje de la sesión nueva
+function medirContexto(uso: any) {
+  const total = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"].reduce((n, c) => n + (Number(uso?.[c]) || 0), 0);
+  if (total) ocupados = total;
+}
+/** Solo sin nada en marcha: si lo hay, se vuelve a mirar al acabar la siguiente respuesta. */
+function pedirRelevo() {
+  if (ocupados < ventana * LIMITE_CONTEXTO / 100) return;
+  if (!claude || resumiendo || enTurno || turnos.length || permisos.size || enMarcha || proyectoPendiente) return;
+  resumiendo = true;
+  relojResumen = setTimeout(interrumpir, MAXIMO_RESUMEN_MS);
+  enviarAClaude(PETICION_RELEVO);
+}
+/** Cierra la sesión y guarda su resumen. Sin él, se sigue en la misma y se intenta tras la próxima respuesta. */
+async function relevar(respuesta: string) {
+  clearTimeout(relojResumen);
+  const resumen = /<relevo>([\s\S]+)<\/relevo>/.exec(respuesta)?.[1].trim();
+  if (resumen) {
+    cerrarClaude();
+    conversacionNueva();
+    relevo = resumen;
+    await cerrado; // los mensajes que lleguen ahora también esperan
+    avisar("He pasado a una sesión nueva para no llenar el contexto, señor. Conservo un resumen de lo hablado.", true);
+  } else console.error("No se ha podido resumir la sesión: se continúa en la misma.");
+  resumiendo = false;
+  soltarRetenidos();
 }
 
 /* ---------- Cambio de proyecto ---------- */
@@ -756,7 +821,7 @@ async function impedimento() {
 }
 /** Con «conservar» (al dictar o escribir) no se interrumpe si hay subagentes: la interrupción los cancelaría. */
 async function callar(soloVoz: boolean, conservar = false) {
-  if (conservar && tareas) soloVoz = true;
+  if (conservar && (tareas || resumiendo)) soloVoz = true; // lo que se vaya a enviar irá ya en la sesión nueva
   // Durante la espera ya no hay respuesta que cortar: con «conservar» se va a enviar algo, que irá al proyecto nuevo.
   const anula = Boolean(proyectoPendiente) && !soloVoz && (relojProyecto ? !conservar : enTurno);
   if (anula) clearTimeout(relojProyecto);
@@ -766,7 +831,7 @@ async function callar(soloVoz: boolean, conservar = false) {
     cola.length = 0;
     cortado = true;
     for (const t of turnos) t.descartado = true;
-    escribirAClaude({ type: "control_request", request_id: `parar-${Date.now()}`, request: { subtype: "interrupt" } });
+    interrumpir();
   }
   await fetch(`${URL_VOZ}/callar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
   if (anula) anularProyecto("lo ha interrumpido"); // después de callar, para que el aviso se oiga
@@ -933,7 +998,7 @@ const servidor = createServer(async (req, res) => {
       const nombres = adjuntos.nombres(ids); // antes de enviarlos: después dejan de estar pendientes
       const mensaje = adjuntos.acompanar(texto, ids);
       const anotacion = [texto, ...nombres.map(n => `Adjunto: «${n}»`)].filter(Boolean).join("\n");
-      if (proyectoPendiente) retenidos.push({ texto: mensaje, anotacion }); // irá ya en el proyecto nuevo
+      if (proyectoPendiente || resumiendo) retenidos.push({ texto: mensaje, anotacion }); // irá ya en el proyecto nuevo o en la sesión nueva
       else {
         preguntar(mensaje);
         memoria.anotar("Usuario", anotacion, carpetas.actual);

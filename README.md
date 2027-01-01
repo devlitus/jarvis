@@ -233,6 +233,14 @@ En la aplicación de escritorio también se cambia de palabra: «vamos al proyec
 - No cambia de palabra a carpetas muy amplias, de red, cuyo nombre o el de alguna superior empiece por `.` o `$`, ni a las de datos de Jarvis.
 - No cambia con subagentes o comandos en marcha. Lo que diga mientras cambia se envía ya en el proyecto nuevo; interrumpir la respuesta anula el cambio.
 
+#### Cambio de sesión
+
+En cualquier carpeta, cuando la conversación ocupa el 30 % de la ventana de contexto (lo que el modelo puede tener presente a la vez), Jarvis pasa solo a una sesión nueva. Al acabar la respuesta, y sin subagentes ni comandos en marcha, escribe un resumen de lo hecho, lo decidido y lo pendiente, con el que empieza la siguiente, y avisa en una frase.
+
+- Lo que diga mientras tanto se envía ya en la sesión nueva. «Callar» o Esc cancela el cambio, que se vuelve a intentar tras la próxima respuesta; también si falla el resumen.
+- El resumen no lo recoge todo: la conversación íntegra sigue en la [memoria](#memoria).
+- `JARVIS_LIMITE_CONTEXTO` cambia el tanto por ciento.
+
 Los ajustes, los registros de la voz, la conversación de cada carpeta (`conversaciones.json`) y lo que genera ComfyUI se guardan en `~/.jarvis`. Para usar otra ubicación, defina `JARVIS_DATOS`.
 
 #### Memoria

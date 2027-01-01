@@ -10,9 +10,14 @@ if ajeno():
     sys.exit(0)
 
 try:
-    sesion = json.loads(sys.stdin.buffer.read().decode("utf-8")).get("session_id") or ""
+    entrada = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    sesion = entrada.get("session_id") or ""
+    interna = str(entrada.get("prompt") or "").startswith("<peticion-relevo>")
 except (ValueError, AttributeError):
-    sesion = ""  # sin sesión, el servidor calla todas
+    sesion, interna = "", False  # sin sesión, el servidor calla todas
+
+if interna:
+    sys.exit(0)  # la pide interfaz/servidor.ts, no el usuario: la respuesta anterior se sigue leyendo
 
 try:
     urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
