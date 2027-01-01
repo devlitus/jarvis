@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Jarvis: haz</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/estilos.css">
+<style>
+  /* El haz que va de la figura, retirada en la esquina, al panel. Su ventana está detrás de las dos y deja pasar los clics.
+     El panel le pasa sus clases: de ellas salen el color, la entrada y la salida. */
+  :root { color-scheme: normal; } /* con el modo oscuro, el navegador puede pintar un fondo opaco */
+  body { display: block; overflow: hidden; background: transparent; }
+  #haz { --tono: var(--luz); position: fixed; inset: 0; background: var(--tono); }
+  .pide #haz { --tono: var(--aviso); }
+  .peligro #haz { --tono: #ff7a6b; }
+  body:not(.lejos) #haz { display: none; }
+  .entra #haz { animation: crecer .25s ease-out both; }
+  .sale #haz { animation: crecer .28s ease-in reverse both; }
+  @keyframes crecer { from { transform: scale(0); } }
+  @media (prefers-reduced-motion: reduce) { #haz { animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="haz"></div>
+<script type="module">
+  const haz = document.getElementById("haz");
+  new BroadcastChannel("jarvis-haz").onmessage = e => { document.body.className = e.data; };
+  /* La llama la ventana al colocarse, en píxeles de la pantalla: el centro de la figura, su radio y las dos esquinas del panel. */
+  window.situar = (...medidas) => {
+    const [x, y, radio, ax, ay, bx, by] = medidas.map(n => n / devicePixelRatio);
+    const largo = Math.max(Math.hypot(ax - x, ay - y), Math.hypot(bx - x, by - y));
+    const mascara = `radial-gradient(circle at ${x}px ${y}px, transparent ${radio}px, rgba(0, 0, 0, .55) ${radio + 1}px, rgba(0, 0, 0, .1) ${largo}px)`;
+    haz.style.clipPath = `polygon(${x}px ${y}px, ${ax}px ${ay}px, ${bx}px ${by}px)`;
+    haz.style.webkitMaskImage = haz.style.maskImage = mascara;
+    haz.style.transformOrigin = `${x}px ${y}px`;
+  };
+</script>
+</body>
+</html>

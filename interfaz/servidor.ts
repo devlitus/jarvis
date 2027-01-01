@@ -16,7 +16,7 @@
  * POST /ajustes     {"modo": "auto|resumen|completo", "voz": true|false}
  * POST /mcp         herramientas del escritorio, para Claude (escritorio.ts)
  * POST /sesion      abre el inicio de sesión de Claude, si falta en la cuenta activa (cuentas.ts)
- * GET  /figura      figura del escritorio; /panel, lo que muestra a su lado
+ * GET  /figura      figura del escritorio; /panel, lo que muestra a su lado; /haz, la luz que los une
  *
  * Instalado, mientras falte algo por descargar (preparacion.ts), la página es otra y solo se atiende esto:
  * GET  /preparacion estado de cada paso
@@ -907,6 +907,7 @@ const WEB: Record<string, [string, string]> = {
   "/estilos.css": ["estilos.css", "text/css"],
   "/figura": ["figura.html", "text/html"],
   "/panel": ["panel.html", "text/html"],
+  "/haz": ["haz.html", "text/html"],
   "/figura.ts": ["figura.ts", "text/javascript"],
   "/panel.ts": ["panel.ts", "text/javascript"],
   "/puente.ts": ["puente.ts", "text/javascript"],

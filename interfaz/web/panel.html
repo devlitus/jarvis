@@ -13,15 +13,14 @@
   #marco.peligro { --tono: #ff7a6b; }
   #marco[hidden], #marco [hidden] { display: none; }
 
-  /* El haz sale de la figura, que puede estar encima o, retirada en la esquina, debajo. Su sitio se reserva siempre: la altura no depende de dónde esté. */
+  /* El haz que sale de la figura cuando está encima. Retirada en la esquina, lo dibuja haz.html en otra ventana, que no bloquea los clics.
+     Su sitio (30 px, también en figura.rs) se reserva siempre: la altura no depende de dónde esté la figura. */
   #haz { flex: none; height: 30px; visibility: hidden; background: var(--tono); }
-  .arriba #haz, .abajo #haz { visibility: visible; }
-  .arriba #haz { clip-path: polygon(calc(var(--x) - 7px) 0, calc(var(--x) + 7px) 0, 100% 100%, 18px 100%); -webkit-mask: linear-gradient(rgba(0, 0, 0, .55), rgba(0, 0, 0, .12)); mask: linear-gradient(rgba(0, 0, 0, .55), rgba(0, 0, 0, .12)); transform-origin: top; }
-  .abajo #haz { order: 1; clip-path: polygon(0 0, calc(100% - 18px) 0, calc(var(--x) + 7px) 100%, calc(var(--x) - 7px) 100%); -webkit-mask: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .55)); mask: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .55)); transform-origin: bottom; }
+  .arriba #haz { visibility: visible; clip-path: polygon(calc(var(--x) - 7px) 0, calc(var(--x) + 7px) 0, 100% 100%, 18px 100%); -webkit-mask: linear-gradient(rgba(0, 0, 0, .55), rgba(0, 0, 0, .12)); mask: linear-gradient(rgba(0, 0, 0, .55), rgba(0, 0, 0, .12)); transform-origin: top; }
 
   #ficha { min-height: 0; display: flex; padding: 1px; clip-path: var(--corte); background: var(--tono); transform-origin: var(--x) 50%; }
   .arriba #ficha { transform-origin: var(--x) 0; }
-  .abajo #ficha { transform-origin: var(--x) 100%; }
+  .lejos #ficha { transform-origin: 100% 100%; }
   #dentro { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px 18px 18px; clip-path: var(--corte); background: repeating-linear-gradient(transparent 0 3px, rgba(143, 220, 255, .035) 3px 4px), linear-gradient(#0a1b27, #040e18 60%); }
   header { flex: 0 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 54px minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 12px; }
   header > div { max-height: 100%; min-height: 0; display: flex; flex-direction: column; }

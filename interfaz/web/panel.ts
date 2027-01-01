@@ -2,7 +2,7 @@
  * Panel junto a la figura: permisos, errores y dictados por revisar. Se retira cuando no queda nada pendiente.
  *
  * La ventana que lo contiene no acepta órdenes de la página: lee en el título la altura que necesita («panel 240»; 0 la
- * oculta) y si hay que abrir la conversación. Al colocarla, llama a «situar» con el lado en el que ha quedado la figura.
+ * oculta) y si hay que abrir la conversación. Al colocarla, llama a «situar» con el sitio en el que ha quedado la figura.
  */
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { decir, oir, type DeLaPrincipal, type Ficha } from "./puente.ts";
@@ -22,15 +22,21 @@ function medir() {
   document.title = `panel ${ficha ? Math.ceil(marco.offsetHeight * devicePixelRatio) : 0}`; // en píxeles de la pantalla
   marco.style.maxHeight = "";
 }
-/** La llama la ventana al colocarse. «lado»: dónde está la figura; vacío, sin haz. «x»: su centro, en píxeles de la pantalla. */
-function situar(lado: "arriba" | "abajo" | "", x: number) {
+/**
+ * La llama la ventana al colocarse. «lado»: dónde está la figura, encima o lejos, en la esquina; vacío, sin haz.
+ * «x»: si está encima, su centro, en píxeles de la pantalla.
+ */
+function situar(lado: "arriba" | "lejos" | "", x: number) {
   marco.classList.toggle("arriba", lado === "arriba");
-  marco.classList.toggle("abajo", lado === "abajo");
-  marco.style.setProperty("--x", lado ? `${x / devicePixelRatio}px` : "50%");
+  marco.classList.toggle("lejos", lado === "lejos");
+  marco.style.setProperty("--x", lado === "arriba" ? `${x / devicePixelRatio}px` : "50%");
   if (porEntrar) marco.classList.add("entra");
   porEntrar = false;
 }
 Object.assign(window, { situar });
+// El haz largo está en otra ventana (haz.html): sigue el color, la entrada y la salida de la ficha.
+const haz = new BroadcastChannel("jarvis-haz");
+new MutationObserver(() => haz.postMessage(marco.hidden ? "" : marco.className)).observe(marco, { attributeFilter: ["class", "hidden"] });
 
 function mostrar(nueva: Ficha | undefined) {
   const huella = JSON.stringify(nueva ?? "");
