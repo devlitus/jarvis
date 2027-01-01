@@ -9,6 +9,7 @@
  * y los ajustes de AJUSTES. La sesión iniciada y .claude.json no se copian, ni se enlazan, ni se leen. Tampoco se comparten
  * los plugins ni las skills: Claude Code los sincroniza con cada cuenta y retiraría los de la otra.
  */
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -56,6 +57,23 @@ export function usar(cuenta: string) {
 function carpetaPropia(carpeta: string) {
   mkdirSync(carpeta, { recursive: true });
   if (!existsSync(join(PROPIAS, ".gitignore"))) writeFileSync(join(PROPIAS, ".gitignore"), "*\n"); // contiene sesiones iniciadas
+}
+
+/* De quién es la sesión de cada cuenta, para reconocer una iniciada en la carpeta equivocada. Solo se guarda una huella del correo. */
+const TITULARES = join(PROPIAS, "titulares.json");
+const huella = (correo: string) => createHash("sha256").update(correo.toLowerCase()).digest("hex");
+function titulares(): Record<string, unknown> {
+  try { return JSON.parse(leer(TITULARES)) ?? {}; } catch { return {}; } // todavía no hay ninguno
+}
+/** La otra cuenta a la que pertenece ese correo, si se sabe. */
+export const duenaDe = (correo: string) => otras().find(c => titulares()[c] === huella(correo));
+export function anotarTitular(cuenta: string, correo: string) {
+  const antes = titulares();
+  if (antes[cuenta] === huella(correo)) return;
+  try {
+    carpetaPropia(PROPIAS);
+    writeFileSync(TITULARES, JSON.stringify({ ...antes, [cuenta]: huella(correo) }, null, 2));
+  } catch (e) { console.error("No se ha podido anotar de quién es la cuenta:", e); }
 }
 
 /** Lo que hay que añadir al entorno de Claude Code para que use esa cuenta. */

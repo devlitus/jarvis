@@ -124,7 +124,7 @@ function situarClaude(situacion: Situacion, detalle: string) {
 /** La pieza de Claude dice además qué cuenta se usa. Sin sesión iniciada, lo demás no importa. */
 function mostrarClaude() {
   const cuenta = cuentas.rotulo();
-  if (sinSesion) return situar("claude", "error", faltaSesion());
+  if (sinSesion || equivocada) return situar("claude", "error", faltaSesion());
   situar("claude", claudeEsta.situacion, [claudeEsta.detalle, cuenta, pendiente && `pasará a ${pendiente} al terminar`].filter(Boolean).join(" · "));
 }
 function ajustes() {
@@ -653,9 +653,11 @@ let cruzada = false; // la conversación empezó con otra cuenta
 let porProbar = false; // y esta todavía no ha respondido en ella
 const repetidas = new Set<string>(); // cuentas de las que ya se ha avisado que son la misma que otra
 
-const faltaSesion = () => `No hay ninguna sesión de Claude iniciada${cuentas.rotulo() && ` en la ${cuentas.rotulo()}`}`;
+let equivocada = ""; // la sesión de la cuenta activa es de esta otra: se puede seguir, pero gasta la cuota de la otra
+
+const faltaSesion = () => equivocada ? `La ${cuentas.rotulo()} tiene iniciada la sesión de ${equivocada}` : `No hay ninguna sesión de Claude iniciada${cuentas.rotulo() && ` en la ${cuentas.rotulo()}`}`;
 const decirQueFalta = () => decirAviso(`${faltaSesion()}, señor. Puede iniciarla desde el panel.`);
-const estadoSesion = () => ({ falta: sinSesion, entrando });
+const estadoSesion = () => ({ falta: sinSesion || Boolean(equivocada), entrando });
 function mostrarSesion() {
   emitir({ tipo: "sesion", sesion: estadoSesion() });
   mostrarClaude();
@@ -678,7 +680,7 @@ function revisarCuenta(ya = false) {
 /** La conversación y el consumo pasan a la otra cuenta. */
 function cambiarCuenta(nueva: string) {
   cuentas.usar(nueva);
-  pendiente = "";
+  pendiente = equivocada = "";
   sinSesion = false;
   if (!lista) { // instalado y sin terminar de prepararse: puede que solo faltara la sesión de la otra
     if (preparacion.estado().fase === "sesion") preparacion.preparar(iniciar);
@@ -710,11 +712,17 @@ function comprobarSesion() {
     const cuenta = cuentas.actual(), rotulo = cuentas.rotulo();
     const [esta, ...resto] = await Promise.all([cuenta, ...rotulo ? cuentas.otras() : []].map(c => preparacion.sesionDe(c)));
     if (cuenta !== cuentas.actual()) return; // ha cambiado mientras tanto
-    const faltaba = sinSesion;
+    const faltaba = sinSesion || equivocada;
     sinSesion = !esta.iniciada;
+    equivocada = (rotulo && esta.correo && cuentas.duenaDe(esta.correo)) || "";
     mostrarSesion();
-    if (sinSesion && !faltaba) decirQueFalta();
+    if ((sinSesion || equivocada) && !faltaba && !entrando) { // una sola vez: si no se completa, queda el botón del panel
+      decirAviso(`${faltaSesion()}, señor. Le abro la ventana para entrar con ${cuentas.rotulo() ? `la ${cuentas.rotulo()}` : "su cuenta"}.`);
+      iniciarSesion();
+    }
+    if (equivocada) return;
     const igual = esta.titular && cuentas.otras()[resto.findIndex(o => o.titular === esta.titular)];
+    if (rotulo && esta.correo && !igual) cuentas.anotarTitular(cuenta, esta.correo);
     if (!igual || repetidas.has(cuenta)) return;
     repetidas.add(cuenta);
     avisar(`Las cuentas ${cuenta} y ${igual} tienen iniciada la misma sesión de Claude, señor: gastan la misma cuota.`);
@@ -722,7 +730,7 @@ function comprobarSesion() {
 }
 /** Abre el inicio de sesión para la cuenta activa y, al cerrarse, vuelve a comprobar. */
 async function iniciarSesion() {
-  if (!sinSesion || entrando) return;
+  if (!(sinSesion || equivocada) || entrando) return;
   entrando = true;
   mostrarSesion();
   const cuenta = cuentas.actual();
@@ -731,6 +739,7 @@ async function iniciarSesion() {
   if (cuenta !== cuentas.actual()) return mostrarSesion();
   repetidas.delete(cuenta);
   await comprobarSesion();
+  if (equivocada) decirAviso(`Ha vuelto a entrar la cuenta ${equivocada}, señor. Cambie de cuenta en claude.ai y pulse iniciar sesión en el panel.`);
   if (sinSesion) return;
   if (!enTurno && !permisos.size && !enMarcha) cerrarClaude(); // el que hubiera sigue con la sesión caducada
   consumo.reiniciar();

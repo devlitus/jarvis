@@ -228,8 +228,8 @@ export async function sesionDe(cuenta = cuentas.actual()) {
   try {
     const { salida } = await lanzar(programas.claude, ["auth", "status"], entornoDeClaude(cuenta), undefined, 15_000);
     const { loggedIn, email, orgId } = JSON.parse(salida);
-    return { iniciada: loggedIn !== false, titular: loggedIn && email ? `${email} ${orgId}` : "" };
-  } catch { return { iniciada: true, titular: "" }; } // si no se puede saber, no se impide la entrada: Claude dirá qué ocurre
+    return { iniciada: loggedIn !== false, titular: loggedIn && email ? `${email} ${orgId}` : "", correo: loggedIn && email ? String(email) : "" };
+  } catch { return { iniciada: true, titular: "", correo: "" }; } // si no se puede saber, no se impide la entrada: Claude dirá qué ocurre
 }
 /** Abre el inicio de sesión de Claude en una ventana propia, para la cuenta activa, y espera a que se cierre. */
 export async function abrirSesion() {
