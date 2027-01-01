@@ -151,6 +151,8 @@ Es común a todas las carpetas y se guarda en `~/.jarvis/memoria`, sin cifrar, h
 
 La memoria es solo local y no debe subirse a ningún repositorio: un `.gitignore` en `~/.jarvis` hace que Git la ignore, y Jarvis tiene prohibido añadirla con sus comandos.
 
+Se copia sola en `D:\copias de Jarvis` (u otra ruta definida en `JARVIS_COPIA`) al arrancar, al cambiar de carpeta y al cerrar. Hay una carpeta por día, con la última copia de ese día, y se conservan las 30 más recientes. Lo que borre seguirá en las copias de días anteriores hasta que caduquen.
+
 Para borrar conversaciones, pídaselo: la orden se muestra en pantalla para que la confirme. Las sesiones de Claude Code en terminal no se guardan aquí. Lo que Jarvis lee de la memoria se envía a Anthropic, como el resto de la conversación.
 
 #### Permisos

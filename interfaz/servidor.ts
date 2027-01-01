@@ -33,6 +33,7 @@ const DATOS_VOZ = join(DATOS, "voz"); // sus ajustes
 const SALIDA_COMFY = join(DATOS, "comfyui");
 const carpetas = new Carpetas(join(AQUI, ".."));
 const memoria = new Memoria(DATOS);
+const COPIA_MEMORIA = process.env.JARVIS_COPIA ?? "D:\\copias de Jarvis";
 const PUERTO = Number(process.env.JARVIS_PUERTO ?? 8770);
 const URL_VOZ = "http://127.0.0.1:8765";
 const MODELO = process.env.JARVIS_MODELO ?? "sonnet";
@@ -395,6 +396,7 @@ function abrirCarpeta(ruta: string) {
   anterior?.kill();
   sesion = "";
   memoria.nueva();
+  memoria.respaldar(COPIA_MEMORIA);
   situar("claude", "cargando", "Se inicia con el primer mensaje");
   emitir({ tipo: "carpeta", carpeta: carpetas.estado() });
 }
@@ -549,6 +551,10 @@ if (process.env.JARVIS_VENTANA) process.stdin.resume().on("close", () => process
 servidor.listen(PUERTO, "127.0.0.1", () => {
   console.log(`Jarvis está en http://127.0.0.1:${PUERTO}`);
   adjuntos.vaciar();
+  // La memoria se copia al cerrar; también al arrancar, por si el cierre anterior fue forzado.
+  memoria.respaldar(COPIA_MEMORIA);
+  process.on("exit", () => memoria.respaldar(COPIA_MEMORIA));
+  for (const senal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(senal, () => process.exit(0));
   arrancarOido();
   despertarVoz();
   seguirVoz();

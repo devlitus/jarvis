@@ -5,11 +5,12 @@
  *
  * Todo queda sin cifrar hasta que el usuario lo borre, y nunca debe acabar en un repositorio: contiene sus conversaciones.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Las notas viajan en la línea de órdenes de Claude, que en Windows admite unos 32 000 caracteres en total. */
 const MAXIMO_NOTAS = 8000;
+const MAXIMO_DIAS = 30;
 
 const dos = (n: number) => String(n).padStart(2, "0");
 const fecha = (d: Date) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
@@ -33,6 +34,27 @@ export class Memoria {
     // Git ignora los datos aunque su carpeta esté dentro de un repositorio, y la memoria aunque se copie a uno.
     for (const c of [this.#datos, this.carpeta]) if (!existsSync(join(c, ".gitignore"))) writeFileSync(join(c, ".gitignore"), "*\n");
     if (!existsSync(this.notas)) writeFileSync(this.notas, "# Notas de Jarvis\n");
+  }
+  /**
+   * Copia la memoria en <destino>/AAAA-MM-DD, que refleja la última copia del día, y conserva los 30 días más recientes.
+   * Es síncrona para poder hacerse mientras el proceso termina. Un fallo no debe interrumpir nada.
+   */
+  respaldar(destino: string) {
+    if (!existsSync(this.conversaciones)) return;
+    try {
+      const dia = join(destino, fecha(new Date())), parcial = `${dia}.parcial`;
+      mkdirSync(destino, { recursive: true });
+      if (!existsSync(join(destino, ".gitignore"))) writeFileSync(join(destino, ".gitignore"), "*\n");
+      // La copia anterior del día solo se sustituye cuando la nueva está completa.
+      rmSync(parcial, { recursive: true, force: true });
+      cpSync(this.carpeta, parcial, { recursive: true });
+      rmSync(dia, { recursive: true, force: true });
+      renameSync(parcial, dia);
+      const dias = readdirSync(destino).filter(n => /^\d{4}-\d\d-\d\d$/.test(n)).sort();
+      for (const viejo of dias.slice(0, -MAXIMO_DIAS)) rmSync(join(destino, viejo), { recursive: true, force: true });
+    } catch (e) {
+      console.error("No se ha podido copiar la memoria:", e);
+    }
   }
   /** La siguiente intervención abrirá un archivo nuevo. */
   nueva() { this.#archivo = ""; }
