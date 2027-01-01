@@ -1,0 +1,181 @@
+/**
+ * Ventanas del escritorio: abrir programas y colocarlos alrededor de la figura.
+ *
+ * Claude lo usa como un servidor MCP más, pero lo atiende este mismo proceso en /mcp. Mover las ventanas lo hace
+ * `jarvis.exe --escritorio` (src-tauri/src/escritorio.rs); aquí se decide qué se abre, qué se mueve y a qué lado va.
+ *
+ * Abrir se limita a lo que no puede hacer daño por sí solo: programas del menú Inicio, sin argumentos, carpetas y documentos
+ * de este equipo. Lo demás sigue pasando por PowerShell, con sus controles de siempre.
+ */
+import { spawn } from "node:child_process";
+import { statSync } from "node:fs";
+import { extname, isAbsolute, join } from "node:path";
+
+const EXE = process.env.JARVIS_EXE;
+export const DISPONIBLE = Boolean(EXE);
+const LIMITE_MS = 60_000; // abrir puede esperar a que el usuario conteste a Windows
+
+type Lado = "izquierda" | "derecha";
+type Ventana = { id: string; titulo: string; programa: string; minimizada: boolean; activa: boolean; administrador: boolean };
+type Movida = { id: string; error?: string };
+
+/** Ventanas colocadas por Jarvis, en el orden en que llegaron. Las del usuario no entran aquí salvo que lo pida. */
+let suyas: { id: string; lado: Lado }[] = [];
+let ultima = ""; // «ponlo a la izquierda» se refiere a esta
+
+function ordenar(orden: object) {
+  return new Promise<any>((bien, mal) => {
+    const p = spawn(EXE!, ["--escritorio"], { windowsHide: true, timeout: LIMITE_MS });
+    let salida = "";
+    p.stdout.setEncoding("utf8").on("data", d => { salida += d; });
+    p.stdin.on("error", () => {});
+    p.on("error", mal);
+    p.on("close", () => { try { bien(JSON.parse(salida)); } catch { mal(new Error("No he podido manejar las ventanas")); } });
+    p.stdin.end(JSON.stringify(orden));
+  });
+}
+const listar = async (): Promise<Ventana[]> => (await ordenar({ orden: "ventanas" })).ventanas;
+
+/* ---------- Qué se puede abrir ---------- */
+type Programa = { nombre: string; id: string };
+const normal = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim();
+let programas: { lista: Programa[]; fecha: number } | undefined;
+async function menuInicio() {
+  if (programas && Date.now() - programas.fecha < 600_000) return programas.lista;
+  const salida = await new Promise<string>((bien, mal) => {
+    const powershell = join(process.env.SystemRoot ?? "C:\\Windows", "System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    const p = spawn(powershell, ["-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-StartApps | Select-Object Name, AppID)"],
+      { windowsHide: true, timeout: 20_000, env: { ...process.env, PSModulePath: undefined } });
+    let texto = "";
+    p.stdout.setEncoding("utf8").on("data", d => { texto += d; });
+    p.on("error", mal);
+    p.on("close", () => bien(texto));
+  });
+  const lista = (JSON.parse(salida) as { Name: string; AppID: string }[])
+    // Entre los accesos del menú Inicio hay páginas web y desinstaladores.
+    .filter(a => !/^https?:/i.test(a.AppID) && !/\b(uninstall|desinstalar?)\b/i.test(a.Name)).map(a => ({ nombre: a.Name, id: a.AppID }));
+  programas = { lista, fecha: Date.now() };
+  return lista;
+}
+/** El que se llama así o, si no, los que se parecen. */
+export function buscar(pedido: string, lista: Programa[]) {
+  const p = normal(pedido);
+  if (!p) return [];
+  const iguales = lista.filter(a => normal(a.nombre) === p);
+  if (iguales.length) return iguales.slice(0, 1);
+  const empiezan = lista.filter(a => normal(a.nombre).startsWith(`${p} `));
+  return empiezan.length ? empiezan : lista.filter(a => p.split(" ").every(x => ` ${normal(a.nombre)}`.includes(` ${x}`)));
+}
+// Documentos que se ven o se escuchan. Nada que pueda ejecutarse: programas, guiones, accesos directos, páginas ni documentos con macros.
+const DOCUMENTOS = /^\.(txt|md|log|csv|json|pdf|png|jpe?g|gif|webp|bmp|docx|xlsx|pptx|mp3|wav|flac|ogg|m4a|mp4|mkv|mov|webm)$/i;
+class Aviso extends Error {}
+async function resolver(que: string): Promise<{ destino: string; nombre: string }> {
+  if (isAbsolute(que)) {
+    if (!/^[a-z]:[\\/]/i.test(que)) throw new Aviso("Solo abro carpetas y documentos de este equipo.");
+    let datos;
+    try { datos = statSync(que); } catch { throw new Aviso("No existe esa ruta."); }
+    if (datos.isDirectory()) return { destino: que, nombre: "explorer" };
+    if (!DOCUMENTOS.test(extname(que))) throw new Aviso("Ese tipo de archivo puede ejecutar algo: ábralo con PowerShell y colóquelo después con «colocar».");
+    return { destino: que, nombre: que.split(/[\\/]/).at(-1)!.replace(/\.[^.]+$/, "") };
+  }
+  const hallados = buscar(que, await menuInicio());
+  if (!hallados.length) throw new Aviso(`No hay ningún programa llamado «${que}» en el menú Inicio. Si sabe cómo abrirlo, use PowerShell y colóquelo después con «colocar».`);
+  if (hallados.length > 1) throw new Aviso(`Hay varios: ${hallados.slice(0, 8).map(a => `«${a.nombre}»`).join(", ")}. Repita con el nombre exacto o pregunte al usuario cuál quiere.`);
+  return { destino: `shell:AppsFolder\\${hallados[0].id}`, nombre: hallados[0].nombre };
+}
+
+/* ---------- Colocación ---------- */
+/** El primero a la derecha, el siguiente a la izquierda y los demás, donde haya menos. */
+export function ladoLibre(ocupados: Lado[]): Lado {
+  const izquierda = ocupados.filter(l => l === "izquierda").length;
+  return izquierda < ocupados.length - izquierda ? "izquierda" : "derecha";
+}
+const unir = (...frases: (string | false | undefined)[]) => frases.filter(Boolean).join(" ");
+
+/** Pone una ventana a un lado y reparte la altura con las que ya hubiera puesto Jarvis y sigan a la vista. */
+async function situar(v: Pick<Ventana, "id" | "titulo">, lado: Lado | undefined) {
+  const abiertas = await listar();
+  suyas = suyas.filter(s => abiertas.some(a => a.id === s.id));
+  const visibles = suyas.filter(s => s.id !== v.id && abiertas.some(a => a.id === s.id && !a.minimizada));
+  const elegido = lado ?? ladoLibre(visibles.map(s => s.lado));
+  const nueva = { id: v.id, lado: elegido };
+  const { ventanas } = await ordenar({ orden: "colocar", ventanas: [...visibles, nueva] }) as { ventanas: Movida[] };
+  const error = ventanas.find(m => m.id === v.id)?.error;
+  ultima = v.id;
+  if (error) return `«${v.titulo}» no se ha podido colocar: ${error}. Dígaselo al usuario.`;
+  suyas = [...suyas.filter(s => s.id !== v.id), nueva];
+  const fallos = ventanas.filter(m => m.error && m.id !== v.id).map(m => `«${abiertas.find(a => a.id === m.id)?.titulo}» sigue donde estaba: ${m.error}.`);
+  return unir(`«${v.titulo}» está a la ${elegido}.`, ...fallos);
+}
+async function elegir(id: unknown) {
+  const abiertas = await listar(), buscada = String(id || ultima);
+  const v = abiertas.find(a => a.id === buscada);
+  if (!v) throw new Aviso(id ? "Esa ventana ya no está abierta. Consulte «ventanas»." : "No sé a qué ventana se refiere. Consulte «ventanas» y, si hay duda, pregunte.");
+  return v;
+}
+const ladoDe = (x: unknown): Lado | undefined => x === "izquierda" || x === "derecha" ? x : undefined;
+
+const LADO = { type: "string", enum: ["izquierda", "derecha"], description: "Solo si el usuario lo pide; si falta, se elige el que convenga." };
+const VENTANA = { type: "string", description: "Identificador que da «ventanas». Si falta, la última que se ha abierto o colocado." };
+type Herramienta = { description: string; inputSchema: object; usar: (e: any) => Promise<string> };
+const HERRAMIENTAS: Record<string, Herramienta> = {
+  abrir: {
+    description: "Abre un programa del menú Inicio, una carpeta o un documento y coloca su ventana junto a la figura de Jarvis: el primero a la derecha, el siguiente a la izquierda.",
+    inputSchema: { type: "object", required: ["que"], properties: { que: { type: "string", description: "Nombre del programa en el menú Inicio, en español, o ruta completa de la carpeta o del documento." }, lado: LADO } },
+    usar: async ({ que, lado }) => {
+      const pedido = await resolver(String(que ?? "").trim()), r = await ordenar({ orden: "abrir", ...pedido });
+      if (r.error) throw new Aviso(`No se ha abierto: ${r.error}.`);
+      if (r.existente) { ultima = r.existente.id; return `Ya estaba abierto: «${r.existente.titulo}» ha pasado al frente. No se ha movido, porque lo abrió el usuario; si quiere, use «colocar».`; }
+      if (!r.ventana) return "Está abierto, pero todavía no ha mostrado una ventana nueva. Consulte «ventanas» si hay que colocarla.";
+      return unir("Abierto.", await situar(r.ventana, ladoDe(lado)));
+    },
+  },
+  ventanas: {
+    description: "Enumera las ventanas abiertas, con su identificador, su programa, si están minimizadas y si las colocó Jarvis.",
+    inputSchema: { type: "object", properties: {} },
+    usar: async () => {
+      const abiertas = await listar();
+      return JSON.stringify(abiertas.map(({ id, titulo, programa, minimizada, activa, administrador }) =>
+        ({ id, titulo, programa, minimizada, activa, administrador, colocada_por_jarvis: suyas.find(s => s.id === id)?.lado ?? false })));
+    },
+  },
+  colocar: {
+    description: "Lleva una ventana a la izquierda o a la derecha de la figura: «ponlo a la izquierda». No mueva las que el usuario haya abierto por su cuenta, salvo que lo pida.",
+    inputSchema: { type: "object", properties: { ventana: VENTANA, lado: LADO } },
+    usar: async ({ ventana, lado }) => situar(await elegir(ventana), ladoDe(lado)),
+  },
+  dejar_solo: {
+    description: "«Deja solo este»: minimiza todas las demás ventanas, sin cerrar ninguna. Solo cuando el usuario lo pida.",
+    inputSchema: { type: "object", properties: { ventana: VENTANA } },
+    usar: async ({ ventana }) => {
+      const v = await elegir(ventana), otras = (await listar()).filter(a => a.id !== v.id).map(a => a.id);
+      const r = await ordenar({ orden: "dejar_solo", id: v.id, otras });
+      if (r.error) throw new Aviso(`No se ha podido: ${r.error}.`);
+      ultima = v.id;
+      return unir(`Queda «${v.titulo}». Ventanas minimizadas: ${r.minimizadas}.`, ...r.siguen.map((s: { titulo: string; error: string }) => `«${s.titulo}» sigue a la vista: ${s.error}.`));
+    },
+  },
+};
+
+/* ---------- Protocolo MCP ---------- */
+let enCurso: Promise<unknown> = Promise.resolve();
+/** Atiende un mensaje JSON-RPC. Sin resultado, era un aviso y no espera respuesta. */
+export async function atenderMcp(m: any): Promise<object | undefined> {
+  if (m?.id === undefined || m.id === null) return;
+  const bien = (result: object) => ({ jsonrpc: "2.0", id: m.id, result });
+  const texto = (text: string, isError = false) => bien({ content: [{ type: "text", text }], isError });
+  if (m.method === "initialize") return bien({ protocolVersion: m.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "escritorio", version: "1" } });
+  if (m.method === "ping") return bien({});
+  if (m.method === "tools/list") return bien({ tools: Object.entries(HERRAMIENTAS).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema })) });
+  if (m.method === "tools/call" && Object.hasOwn(HERRAMIENTAS, String(m.params?.name))) {
+    // De una en una: si se abren dos programas a la vez, cada uno debe reconocer su ventana.
+    const uso = enCurso.then(() => HERRAMIENTAS[m.params.name].usar(m.params.arguments ?? {}));
+    enCurso = uso.catch(() => {});
+    try { return texto(await uso); }
+    catch (e) {
+      if (!(e instanceof Aviso)) console.error("escritorio:", e);
+      return texto(e instanceof Error ? e.message : String(e), true);
+    }
+  }
+  return { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Método desconocido" } };
+}

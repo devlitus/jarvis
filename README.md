@@ -32,6 +32,8 @@ Medidas orientativas en una RTX 4070: primer sonido en unos 0,3 s, generación u
 - [uv](https://docs.astral.sh/uv/), que crea los entornos e instala las dependencias
 - Claude Code
 
+Son los del repositorio. Con el [instalador de Windows](#instalador-de-windows) no hace falta preparar nada de esto.
+
 ## Instalación
 
 Los comandos son para PowerShell y se ejecutan desde la raíz del repositorio.
@@ -105,19 +107,64 @@ Añada esto a `.claude/settings.local.json`. Si el archivo ya existe, combine la
 }
 ```
 
+## Instalador de Windows
+
+Un solo archivo, para uso personal, que instala la interfaz con su propio Node y [uv](https://docs.astral.sh/uv/). No necesita administrador ni depende del repositorio.
+
+### Generarlo
+
+Requiere lo mismo que compilar la interfaz (Node, pnpm, Rust) y la voz de referencia en `voz/ref/referencia.mp3`, que queda incluida: no lo comparta si no quiere compartir esa voz.
+
+```powershell
+pnpm -C interfaz install
+pnpm -C interfaz instalador
+```
+
+El resultado queda en `interfaz/src-tauri/target/instalador/release/bundle/nsis/`. Node y uv se descargan de sus sitios oficiales, con la versión y el hash fijados en `interfaz/instalador/empaquetar.ts`. Si añade un archivo al programa, inclúyalo en la lista de ese guion.
+
+### Usarlo
+
+Ábralo, acepte y ejecute Jarvis. Como no está firmado, Windows puede avisar de que el editor es desconocido. Instala el programa en `%LOCALAPPDATA%\Jarvis` y crea los accesos directos, el del menú Inicio con Ctrl+Alt+J; sustituyen a los que hubiera creado `accesos.ps1`.
+
+La primera vez, una pantalla muestra cómo se prepara lo que falte:
+
+| Qué | Descarga | Dónde queda |
+| --- | --- | --- |
+| Python 3.12 y las bibliotecas del oído y de la voz | 3,3 GB | `~/.jarvis/python` y `~/.jarvis/entornos` |
+| Modelos de dictado y de voz | 6,1 GB | `~/.jarvis/modelos` |
+| Claude Code, con su [instalador oficial](https://code.claude.com/docs/en/setup) | 0,3 GB | `~/.local/bin` |
+
+- Si no hay nada descargado, necesita unos 17 GB libres para prepararse y ocupa después unos 12. Lo comprueba antes de empezar.
+- Usa sin modificarlo lo que ya esté completo: `~/.jarvis/voz/entorno`, `~/.jarvis/voz/modelo`, la caché de Hugging Face y Claude Code.
+- Cerrar la ventana no la detiene. Si se corta o se sale de Jarvis, continúa al volver a abrirlo. Si algo falla, lo explica y permite reintentar.
+- Al final, si hace falta, un botón abre el inicio de sesión de Claude. Es lo único manual, y se hace una sola vez.
+
+Diferencias con el uso desde el repositorio: el registro está en `~/.jarvis/jarvis.log` y la primera carpeta de trabajo es `~/Jarvis`. Los ajustes, la memoria y las carpetas recientes son los mismos. Los dos no pueden estar abiertos a la vez: el segundo muestra la ventana del primero.
+
+Para actualizar, ejecute un instalador nuevo; los cambios hechos a mano en la carpeta del programa se pierden. Al desinstalar no se borra `~/.jarvis`: si no va a usarlo más, bórrelo a mano, sabiendo que contiene la memoria.
+
 ## Uso
 
 Abra Claude Code en el repositorio y envíe un mensaje: la respuesta se leerá en voz alta. La primera tarda más, porque hay que cargar el modelo.
 
 ### Interfaz
 
-Es una aplicación de escritorio hecha con Tauri 2, que muestra una página web local dentro de una ventana propia. Al abrirse arranca `interfaz/servidor.ts` y al cerrarse lo detiene.
+Es una aplicación de escritorio hecha con Tauri 2, que muestra páginas web locales en ventanas propias. Al abrirse arranca `interfaz/servidor.ts` y al salir lo detiene.
 
-Requiere Node 24 o posterior, pnpm, Rust con las herramientas de C++ de Visual Studio y dos modelos de dictado en la caché de Hugging Face: `dropbox-dash/faster-whisper-large-v3-turbo` (1,6 GB, para la tarjeta gráfica) y `Systran/faster-whisper-small` (la reserva, para la CPU). Para prepararla:
+En el escritorio solo se ve la figura de Jarvis, en el centro. Su color indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso.
+
+- **Hablar:** mantenga pulsada la tecla Control derecha desde cualquier programa y suéltela para enviar. Si pulsa otra tecla a la vez, se toma por una combinación y no se envía nada. Hablar también interrumpe a Jarvis.
+- **Panel:** los permisos, los errores y los dictados dudosos aparecen junto a la figura, con botones, y se retiran al resolverse.
+- **Conversación:** los mensajes, los archivos y los ajustes están en una ventana oculta. Se abre desde el icono junto al reloj, que también permite salir; cerrarla no cierra Jarvis.
+- **Sitio:** si una ventana ocupa el centro, a pantalla completa o no, la figura se retira en pequeño a la esquina inferior derecha y vuelve cuando queda libre. Los clics la atraviesan.
+
+La figura no lleva fondo: el negro es el del escritorio. Si usa otro fondo, se verá detrás. Solo se usa la pantalla principal.
+
+Requiere Node 24 o posterior, pnpm, Rust con las herramientas de C++ de Visual Studio y dos modelos de dictado en la caché de Hugging Face: `Systran/faster-whisper-large-v3` (3,1 GB, para la tarjeta gráfica) y `Systran/faster-whisper-small` (la reserva, para la CPU). Para prepararla:
 
 ```powershell
 uv sync --project interfaz/oido
-interfaz/oido/.venv/Scripts/hf.exe download dropbox-dash/faster-whisper-large-v3-turbo
+interfaz/oido/.venv/Scripts/hf.exe download Systran/faster-whisper-large-v3
 interfaz/oido/.venv/Scripts/hf.exe download Systran/faster-whisper-small
 pnpm -C interfaz install
 pnpm -C interfaz compilar
@@ -131,9 +178,33 @@ Para abrirlo desde el escritorio, el menú Inicio o con Ctrl+Alt+J, cree los acc
 powershell -ExecutionPolicy Bypass -File interfaz/accesos.ps1
 ```
 
-La primera vez pide permiso para el micrófono. Mantenga el espaciador, espere a leer «Le escucho», hable y suelte. Si algo falla, revise `interfaz/jarvis.log`.
+Mantenga Control derecha, hable y suelte; en la ventana de conversación sirve también el espaciador. La primera vez se abre esa ventana y pide permiso para el micrófono. Si algo falla, revise `interfaz/jarvis.log`.
 
-También funciona sin la ventana: `pnpm -C interfaz start` y <http://127.0.0.1:8770> en Chrome.
+- La tecla solo se observa: llega igual al programa que esté usando, y AltGr no la activa. No funciona mientras esté delante un programa abierto como administrador, porque Windows no lo permite. Para usar otra, defina `JARVIS_TECLA` con su [código de Windows](https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes) en decimal, o 0 para ninguna.
+- El micrófono queda abierto mientras Jarvis lo está, para no perder el principio de la frase, y Windows lo muestra en uso. Solo graba desde que se pulsa la tecla, o al pedir un permiso: lo anterior no se guarda ni se analiza. Lo grabado durante una combinación de teclas se descarta.
+- Si es Bluetooth, se abre solo para hablar, porque abierto empeora el sonido de los auriculares. En ese caso, espere a que la figura se ponga verde.
+- Puede dictar otra frase sin esperar a que se transcriba la anterior: se envían juntas y en orden.
+- Lo que no se ha entendido con seguridad no se envía: el panel lo muestra para que lo envíe o lo descarte, y queda en el cuadro de texto de la conversación por si quiere corregirlo.
+
+También funciona sin la aplicación, sin figura ni colocación de ventanas: `pnpm -C interfaz start` y <http://127.0.0.1:8770> en Chrome.
+
+#### Programas alrededor de la figura
+
+Pida a Jarvis que abra un programa, una carpeta o un documento: coloca el primero a la derecha, el segundo a la izquierda y los demás repartiendo la altura. También entiende «ponlo a la izquierda» y «deja solo este», que minimiza las demás ventanas sin cerrar ninguna.
+
+- Solo mueve lo que ha abierto él, salvo que le pida otra cosa. Si el programa ya estaba abierto, lo trae al frente sin moverlo.
+- Las ventanas de programas abiertos como administrador no se pueden mover: Windows no lo permite, y Jarvis lo dice.
+- Abre sin preguntar los programas del menú Inicio, las carpetas y los documentos que no ejecutan nada. Lo demás lo abre con PowerShell, con los permisos de siempre.
+- Los títulos de las ventanas abiertas se envían a Anthropic cuando Jarvis las consulta.
+
+Lo ofrece a Claude un servidor MCP (un programa que le da herramientas) dentro del propio `servidor.ts`: `interfaz/escritorio.ts` decide y `jarvis.exe --escritorio` mueve las ventanas.
+
+#### Consumo de Claude
+
+El aro que rodea la figura se llena con lo gastado de la ventana de 5 horas de la suscripción, y debajo se lee el porcentaje y la hora a la que se renueva. Es ámbar desde el 75 % y rojo desde el 90 %; al llegar ahí, Jarvis avisa de viva voz una vez por ventana.
+
+El dato sale de la orden [`/usage`](https://code.claude.com/docs/en/agent-sdk/typescript) de Claude Code, que no gasta cuota. Se consulta cada cinco minutos y después de cada respuesta. Si no está disponible, no hay aro. Anthropic declara experimental su formato: una actualización de Claude Code podría dejarlo sin dato.
+
 #### Carpeta de trabajo
 
 Jarvis puede trabajar en cualquier carpeta. Se elige arriba a la izquierda, recuerda las últimas y al cambiar empieza una conversación nueva. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
@@ -160,7 +231,7 @@ Para borrar conversaciones, pídaselo: la orden se muestra en pantalla para que 
 Claude lee, crea y modifica los archivos del proyecto y ejecuta comandos de PowerShell sin preguntar; la conversación anota cada acción. Pide permiso para:
 
 - Reescribir un archivo, o borrar un fragmento, si lo que se pierde no está guardado en Git.
-- Modificar los archivos de Jarvis que deciden estos permisos (`PROTEGIDOS`, en `interfaz/servidor.ts`), incluso después de un «sí a todo».
+- Modificar los archivos de Jarvis que deciden estos permisos (`PROTEGIDOS`, en `interfaz/servidor.ts`).
 - Modificar la configuración (`.git`, `.claude`…) o archivos de fuera del proyecto, salvo sus notas de memoria (`~/.jarvis/memoria/notas.md` y `~/.claude/projects/*/memory/*.md`) y el modo de lectura (`~/.jarvis/voz/MODO`).
 - Ejecutar los comandos destructivos de la lista `DESTRUCTIVOS`, en `interfaz/servidor.ts`: borrar archivos, descartar cambios de Git, `push --force`…
 
@@ -168,20 +239,22 @@ El resto de los comandos los revisa el modo automático de Claude Code. La lista
 
 Los demás archivos del programa de Jarvis (`interfaz/` y `voz/`) los modifica sin preguntar, aunque no estén en Git y aunque haya otra carpeta abierta. Antes guarda una copia en `~/.jarvis/copias`, en una carpeta con la fecha y la hora (en UTC); para volver atrás, cópiela sobre el archivo. Conserva las 300 últimas. Los cambios hechos con comandos no dejan copia.
 
-Cuando pide permiso, la ventana muestra el cambio o la orden completa, lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
+Cuando pide permiso, el panel y la ventana muestran el cambio o la orden completa. Puede contestar con los botones del panel o de viva voz: lo pregunta en voz alta y escucha la respuesta sin pulsar nada:
 
 - «Sí», «vale», «te doy permiso»: aprueba ese cambio.
-- «Sí a todo»: aprueba también los demás cambios destructivos de archivos del proyecto hasta que termine de responder. No incluye los comandos destructivos, la configuración (`.git`, `.claude`…) ni lo que esté fuera del proyecto.
+- «Sí a todo»: aprueba ese cambio y todos los siguientes, sea cual sea el archivo (también la configuración, lo que esté fuera del proyecto y los permisos de Jarvis), hasta que se cierre Jarvis o se cambie de carpeta. No incluye los comandos destructivos.
 - «No», o «no, mejor…» seguido de lo que prefiera: rechaza el cambio y Claude recibe la indicación.
 - Los comandos destructivos exigen una frase explícita, como «permítelo» o «adelante»: un «sí» suelto no basta.
 
-Si la respuesta no se entiende, vuelve a preguntar. Si no contesta, la petición sigue pendiente: mantenga el espaciador para responder cuando quiera.
+La pregunta no interrumpe lo que Jarvis esté diciendo: suena al terminar. Si hay varias peticiones, pregunta de una en una. Si la respuesta no se entiende, vuelve a preguntar. Si no contesta, la petición sigue pendiente: mantenga Control derecha para responder cuando quiera.
 
-El dictado se transcribe en el propio equipo, con la tarjeta gráfica. Necesita el entorno `voz/rapido/.venv`, del que toma las bibliotecas de CUDA. Si no puede usarla, recurre a la CPU con el modelo pequeño, más lento y menos preciso; para forzarlo, defina `JARVIS_OIDO=cpu`. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo se cambia con la variable `JARVIS_MODELO` (`sonnet` por defecto).
+El dictado se transcribe en el propio equipo, con la tarjeta gráfica: unos 0,3 s por frase y 1,7 GB de VRAM en una RTX 4070. Necesita el entorno `voz/rapido/.venv`, del que toma las bibliotecas de CUDA. Si no puede usarla, recurre a la CPU con el modelo pequeño, más lento y menos preciso; para forzarlo, defina `JARVIS_OIDO=cpu`. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo y el esfuerzo se cambian con las variables `JARVIS_MODELO` (`claude-opus-5-6` por defecto) y `JARVIS_ESFUERZO` (`medium`).
+
+Si se agota el límite de uso de Claude, Jarvis lo dice en español, con la hora a la que vuelve (`interfaz/limite.ts`). Ese aviso no necesita a Claude.
 
 ### Archivos
 
-Arrastre un archivo a cualquier parte de la ventana o cópielo en el Explorador y péguelo con Ctrl+V, que también sirve para capturas. Aparece en «Archivos» y se envía con el siguiente mensaje, dictado o escrito: primero se añade y después se habla. Pulsar Enviar sin escribir nada envía solo los archivos.
+Abra la conversación, arrastre un archivo a cualquier parte de la ventana o cópielo en el Explorador y péguelo con Ctrl+V, que también sirve para capturas. Aparece en «Archivos» y se envía con el siguiente mensaje, dictado o escrito: primero se añade y después se habla. Pulsar Enviar sin escribir nada envía solo los archivos.
 
 - Admite texto y código, PNG, JPEG, GIF, WebP, PDF y notebooks: lo que Claude Code puede abrir. Word, Excel y otros binarios se rechazan.
 - Hasta 5 archivos por mensaje, de 20 MB cada uno.
@@ -191,9 +264,15 @@ Arrastre un archivo a cualquier parte de la ventana o cópielo en el Explorador 
 
 #### Blender y ComfyUI
 
-Jarvis usa estos dos servidores MCP (programas que ofrecen herramientas a Claude) y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis lo muestra en «Comprobación» y sigue funcionando.
+Además del suyo, Jarvis usa estos dos servidores MCP y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis lo muestra en «Comprobación» y sigue funcionando.
 
 Consultar, capturar, renderizar y generar con modelos locales no pide permiso. Sí lo piden, y exigen un «permítelo»: ejecutar código en Blender, instalar o descargar, gastar créditos, detener ComfyUI y sobrescribir archivos sin copia en Git. La lista completa está en `interfaz/mcp.ts`; lo que no figure en ella también se consulta.
+
+#### Subagentes
+
+Jarvis coordina y puede encargar trabajo a subagentes (ayudantes que resuelven un encargo aparte), en segundo plano, mientras se sigue conversando: `rapido` (Haiku, esfuerzo bajo), `tecnico` (Sonnet, medio) y `experto` (Opus, alto), definidos en `interfaz/agentes.ts`. La conversación anota cada encargo. El coordinador usa Opus 5.6 con esfuerzo medio (`JARVIS_MODELO` y `JARVIS_ESFUERZO`). Si un encargo usa un modelo superior al suyo, pide permiso. Los subagentes siguen las mismas reglas de permisos y consumen cuota de la suscripción.
+
+Dictar o escribir no los interrumpe; el mensaje espera a que Jarvis termine la frase en curso. «Callar» o Esc mientras Jarvis responde los cancela.
 
 ### Qué se lee
 
@@ -236,9 +315,15 @@ CLAUDE.md             Personalidad e instrucciones de voz para Claude
 interfaz/
   servidor.ts         Une la página, el dictado, Claude y la voz
   memoria.ts          Notas y conversaciones guardadas
+  agentes.ts          Subagentes: modelo y esfuerzo de cada uno
   adjuntos.ts         Valida y guarda los archivos que se envían a Claude
-  web/                Página: retrato de Jarvis y conversación
-  src-tauri/          Ventana de escritorio
+  preparacion.ts      Localiza los programas y, instalado, descarga lo que falte
+  modelos.ts          Modelos que se descargan, con su versión y su hash
+  instalador/         Genera el instalador de Windows
+  escritorio.ts       Herramientas para abrir y colocar programas
+  uso.ts              Consumo de la ventana de 5 horas de Claude
+  web/                Páginas: conversación, figura y panel
+  src-tauri/          Aplicación de escritorio: figura, tecla para hablar, icono y ventanas
   oido/               Transcripción local con Whisper
   maqueta.html        Primera maqueta, con datos de ejemplo y otra figura
 voz/

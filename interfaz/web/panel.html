@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>panel 0</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/estilos.css">
+<style>
+  /* Su ventana es transparente y mide lo que mida la ficha: fuera de ella no hay nada que bloquee los clics. */
+  body { display: block; background: transparent; }
+  #ficha { width: calc(100vw - 2px); max-height: 100dvh; display: flex; flex-direction: column; padding: 14px 16px; border: 1px solid var(--linea); border-radius: 14px; background: #040e18; }
+  #ficha[hidden], #ficha [hidden] { display: none; }
+  h1 { margin: 0; font: 300 15px/1.3 var(--titular); color: var(--luz); }
+  .pide h1 { color: var(--aviso); }
+  .pide { border-color: rgba(255, 189, 92, .55) !important; }
+  #texto { margin: 4px 0 10px; font: 300 18px/1.35 var(--titular); overflow: hidden auto; overflow-wrap: anywhere; white-space: pre-line; min-height: 1.4em; }
+  .pide #texto { flex: none; max-height: 4.2em; }
+  #nota { min-height: 0; margin-bottom: 8px; }
+  .cambio { margin-bottom: 12px; }
+  .cambio pre { max-height: none; font-size: 12px; }
+  .mandos { flex: none; gap: 10px; min-height: 0; }
+  .mandos button { flex: 1; min-width: 0; padding: 7px 8px; border-radius: 18px; }
+  #si { background: var(--luz); border-color: var(--luz); color: #04121c; }
+  #si:disabled { opacity: .6; }
+</style>
+</head>
+<body>
+<section id="ficha" aria-labelledby="titulo" hidden>
+  <h1 id="titulo"></h1>
+  <p id="texto"></p>
+  <p class="nota" id="nota"></p>
+  <div class="cambio" id="cambio"><pre id="cambio-texto"></pre></div>
+  <div class="mandos">
+    <button id="si"></button>
+    <button id="no"></button>
+    <button id="abrir">Conversación</button>
+  </div>
+</section>
+<script type="module" src="/panel.ts"></script>
+</body>
+</html>

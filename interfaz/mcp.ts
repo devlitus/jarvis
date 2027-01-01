@@ -1,7 +1,7 @@
 /**
- * Servidores MCP de Jarvis: Blender y ComfyUI, y ninguno más.
+ * Servidores MCP de Jarvis: Blender, ComfyUI y el del propio escritorio (escritorio.ts), y ninguno más.
  *
- * Un servidor MCP es un programa que ofrece herramientas a Claude. Aquí se localizan los dos en el equipo y se decide
+ * Un servidor MCP es un programa que ofrece herramientas a Claude. Aquí se localizan en el equipo y se decide
  * qué herramientas se usan sin preguntar. Lo que no figure en ACCIONES se consulta siempre: así, una actualización
  * que traiga herramientas nuevas no las autoriza sola.
  */
@@ -9,8 +9,8 @@ import { existsSync, globSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, extname, join, relative, resolve } from "node:path";
 
-export type Servidor = "blender" | "comfyui";
-export const SERVIDORES: Record<Servidor, string> = { blender: "Blender", comfyui: "ComfyUI" };
+export type Servidor = "blender" | "comfyui" | "escritorio";
+export const SERVIDORES: Record<Servidor, string> = { blender: "Blender", comfyui: "ComfyUI", escritorio: "el escritorio" };
 
 /* ---------- Localización ---------- */
 // La extensión abre Blender en segundo plano sin darle una entrada propia: en Windows hereda la del servidor y se bloquea
@@ -21,7 +21,7 @@ function buscar(carpeta: string | undefined, patron: string) {
   if (!carpeta || !existsSync(carpeta)) return;
   return globSync(patron, { cwd: carpeta }).map(r => join(carpeta, r)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
-function localizar(servidor: Servidor) {
+function localizar(servidor: Exclude<Servidor, "escritorio">) {
   const { LOCALAPPDATA, APPDATA, ProgramFiles, PATH = "" } = process.env;
   if (servidor === "blender") {
     // La extensión vive en una carpeta con el identificador del perfil de Claude, que puede cambiar: se busca, no se fija.
@@ -38,10 +38,13 @@ function localizar(servidor: Servidor) {
   const comfy = command && join(dirname(command), "comfy.exe");
   return { command, args: [], env: comfy && existsSync(comfy) ? { COMFY_BIN: comfy } : {} };
 }
-/** Configuración para `--mcp-config` con los servidores encontrados, y cuáles faltan. */
-export function prepararMcp() {
+/** Configuración para `--mcp-config` con los servidores encontrados, y cuáles faltan. «escritorio» es la dirección del propio, si lo hay. */
+export function prepararMcp(escritorio?: string) {
   const mcpServers: Record<string, object> = {}, faltan: Servidor[] = [];
-  for (const s of Object.keys(SERVIDORES) as Servidor[]) {
+  // Sus herramientas están siempre a la vista: son pocas, y buscarlas retrasaría cada «abre…».
+  if (escritorio) mcpServers.escritorio = { type: "http", url: `${escritorio}/mcp`, headers: { Origin: escritorio }, alwaysLoad: true };
+  else faltan.push("escritorio");
+  for (const s of ["blender", "comfyui"] as const) {
     const { command, args, env } = localizar(s);
     if (command && existsSync(command)) mcpServers[s] = { command, args, env };
     else faltan.push(s);
@@ -75,7 +78,15 @@ const gasta = (e: Entrada) => e.confirm_spend ? "Autoriza a gastar créditos de 
 const consulta = (titulo: string): Accion => ({ titulo });
 const CODIGO = "El código puede modificar o borrar cualquier cosa, también archivos.";
 
+const LADOS = (e: Entrada) => e.lado === "izquierda" || e.lado === "derecha" ? `a la ${e.lado}` : "";
 const ACCIONES: Record<Servidor, Record<string, Accion>> = {
+  // escritorio.ts solo abre programas del menú Inicio, sin argumentos, carpetas y documentos, y nunca cierra una ventana.
+  escritorio: {
+    abrir: { titulo: e => `${con("Abrir", corto(e.que))} ${LADOS(e)}`.trim() },
+    ventanas: consulta("Consultar las ventanas abiertas"),
+    colocar: { titulo: e => `Colocar una ventana ${LADOS(e)}`.trim() },
+    dejar_solo: consulta("Minimizar las demás ventanas"),
+  },
   blender: {
     execute_blender_code: { titulo: "Ejecutar código en Blender", motivo: CODIGO },
     execute_blender_code_for_cli: { titulo: e => con("Ejecutar código en Blender sobre un archivo", archivo(e.blend_file)), motivo: CODIGO },
@@ -186,7 +197,7 @@ function detallar({ code, ...resto }: Entrada) {
 }
 
 export function separar(herramienta: string) {
-  const [, servidor, nombre] = /^mcp__(blender|comfyui)__(.+)$/.exec(herramienta) ?? [];
+  const [, servidor, nombre] = /^mcp__(blender|comfyui|escritorio)__(.+)$/.exec(herramienta) ?? [];
   return servidor ? { servidor: servidor as Servidor, nombre } : undefined;
 }
 /** Explica una llamada en español. Con «motivo», hay que consultarla. */

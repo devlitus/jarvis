@@ -123,6 +123,20 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .escribir input::placeholder { color: var(--suave); }
 .escribir button { border: 0; background: none; color: var(--luz); padding: 0 4px; }
 
+/* Primera apertura del programa instalado */
+.preparacion { overflow: auto; place-items: center; background: radial-gradient(circle at 50% 20%, #07243a, var(--fondo) 60%); }
+.preparacion main { width: min(100%, 620px); padding: 32px 24px; }
+.preparacion h1 { margin: 0; font: 300 17px/1.3 var(--titular); color: var(--luz); text-align: center; }
+.preparacion .frase { min-height: 0; margin: 6px auto 20px; }
+.preparacion .nota { margin: 20px 0; text-align: center; overflow-wrap: anywhere; }
+.preparacion .mandos { justify-content: center; }
+.preparacion [hidden] { display: none; }
+.preparacion .haciendo::before { border-color: var(--luz); box-shadow: 0 0 10px var(--luz); }
+.preparacion .pendiente { color: var(--suave); }
+.preparacion progress { display: block; appearance: none; width: 100%; height: 4px; margin-top: 8px; }
+.preparacion progress::-webkit-progress-bar { background: var(--velo); }
+.preparacion progress::-webkit-progress-value { background: var(--luz); }
+
 @media (max-width: 1080px) {
   .app { grid-template: "centro centro" minmax(0, 1fr) "lado charla" 33dvh / minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 32px; }
   .lado, .charla { padding: 10px 0 16px; }

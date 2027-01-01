@@ -192,8 +192,14 @@ function pasada(prog: Programa, origen: Nivel, destino: Nivel) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
+let pedido = 0;
+/** Detiene el dibujo mientras la ventana está oculta: el navegador no lo nota, porque la página sigue trabajando. */
+export function animar(si: boolean) {
+  if (si) pedido ||= requestAnimationFrame(dibujar);
+  else { cancelAnimationFrame(pedido); pedido = 0; }
+}
 function dibujar(ahora: number) {
-  requestAnimationFrame(dibujar);
+  pedido = requestAnimationFrame(dibujar);
   const real = Math.min(.05, (ahora - antes) / 1000 || 0), dt = real * (quieto.matches ? .15 : 1);
   antes = ahora; tiempo += dt;
   const suave = 1 - Math.exp(-real * 3.2);
@@ -239,4 +245,4 @@ function dibujar(ahora: number) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, niveles[0].tex);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
-requestAnimationFrame(dibujar);
+animar(true);
