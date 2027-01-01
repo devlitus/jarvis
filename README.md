@@ -151,11 +151,16 @@ Abra Claude Code en el repositorio y envíe un mensaje: la respuesta se leerá e
 
 Es una aplicación de escritorio hecha con Tauri 2, que muestra páginas web locales en ventanas propias. Al abrirse arranca `interfaz/servidor.ts` y al salir lo detiene.
 
-En el escritorio solo se ve la figura de Jarvis, en el centro. Su color indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso.
+Tiene dos formas, que se relevan:
+
+- **Interfaz compacta:** solo la figura de Jarvis, en el centro del escritorio. Es la habitual.
+- **Interfaz ampliada:** la ventana con la conversación, los archivos y los ajustes. Mientras está abierta, la figura se oculta; al cerrarla o minimizarla, vuelve.
+
+El color de la figura indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso.
 
 - **Hablar:** mantenga pulsada la tecla Control derecha desde cualquier programa y suéltela para enviar. Si pulsa otra tecla a la vez, se toma por una combinación y no se envía nada. Hablar también interrumpe a Jarvis.
-- **Panel:** los permisos, los errores y los dictados dudosos aparecen junto a la figura, con botones, y se retiran al resolverse.
-- **Conversación:** los mensajes, los archivos y los ajustes están en una ventana oculta. Se abre desde el icono junto al reloj, que también permite salir; cerrarla no cierra Jarvis.
+- **Panel:** los permisos, los errores y los dictados dudosos aparecen junto a la figura, con botones, y se retiran al resolverse. También salen con la interfaz ampliada abierta.
+- **Abrir la ampliada:** desde el icono junto al reloj, que también permite salir. Cerrarla no cierra Jarvis.
 - **Sitio:** si una ventana ocupa el centro, a pantalla completa o no, la figura se retira en pequeño a la esquina inferior derecha y vuelve cuando queda libre. Los clics la atraviesan.
 
 La figura no lleva fondo: el negro es el del escritorio. Si usa otro fondo, se verá detrás. Solo se usa la pantalla principal.
@@ -201,7 +206,7 @@ Lo ofrece a Claude un servidor MCP (un programa que le da herramientas) dentro d
 
 #### Consumo de Claude
 
-El aro que rodea la figura se llena con lo gastado de la ventana de 5 horas de la suscripción, y debajo se lee el porcentaje y la hora a la que se renueva. Es ámbar desde el 75 % y rojo desde el 90 %; al llegar ahí, Jarvis avisa de viva voz una vez por ventana.
+El aro que rodea la figura se llena con lo gastado de la ventana de 5 horas de la suscripción, y debajo se lee el porcentaje y la hora a la que se renueva. Es ámbar desde el 75 % y rojo desde el 90 %; al llegar ahí, Jarvis avisa de viva voz una vez por ventana. La interfaz ampliada lo muestra bajo «Claude», con los mismos colores.
 
 El dato sale de la orden [`/usage`](https://code.claude.com/docs/en/agent-sdk/typescript) de Claude Code, que no gasta cuota. Se consulta cada cinco minutos y después de cada respuesta. Si no está disponible, no hay aro. Anthropic declara experimental su formato: una actualización de Claude Code podría dejarlo sin dato.
 

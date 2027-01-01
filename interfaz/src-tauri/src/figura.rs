@@ -6,6 +6,9 @@
 //! La figura está en el centro mientras su sitio esté libre. Si lo ocupa una ventana (a pantalla completa, maximizada o
 //! simplemente ahí), se retira a la esquina en pequeño, para no tapar lo que el usuario esté haciendo.
 //!
+//! Con la interfaz ampliada abierta, la figura se oculta: ya se ve en ella, y en la esquina taparía el botón «Enviar». El panel
+//! sigue saliendo, porque es el único sitio con botones para los permisos y la ampliada puede estar detrás de otro programa.
+//!
 //! Las páginas no pueden dar órdenes a este programa: el panel solo comunica su altura, en el título de su ventana.
 
 use std::{
@@ -15,7 +18,7 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow};
+use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow};
 
 use crate::{
     NAVEGADOR,
@@ -35,6 +38,8 @@ const VIGILANCIA: Duration = Duration::from_millis(300);
 #[derive(Default)]
 struct Sitio {
     retirada: bool,
+    /// La interfaz ampliada está abierta y sin minimizar.
+    ampliada: bool,
     /// Altura que pide el panel, en píxeles de la pantalla. Cero: no hay nada que mostrar.
     panel: i32,
 }
@@ -88,24 +93,31 @@ fn poner(ventana: &WebviewWindow, z: Zona) {
     unsafe { SetWindowPos(hwnd.0 as _, HWND_TOPMOST, z.x, z.y, z.ancho, z.alto, SWP_NOACTIVATE | SWP_SHOWWINDOW) };
 }
 
+fn ocultar(ventana: &WebviewWindow) {
+    let Ok(hwnd) = ventana.hwnd() else { return };
+    // SAFETY: la ventana es de este programa.
+    unsafe { ShowWindow(hwnd.0 as _, SW_HIDE) };
+}
+
 fn colocar(app: &AppHandle) {
     let (area, escala) = pantalla();
-    let (retirada, alto) = {
+    let (retirada, ampliada, alto) = {
         let sitio = app.state::<Estado>();
         let sitio = sitio.sitio();
-        (sitio.retirada, sitio.panel)
+        (sitio.retirada, sitio.ampliada, sitio.panel)
     };
     let medidas = medir(area, escala, escala_texto(), retirada, alto);
     if let Some(figura) = app.get_webview_window("figura") {
-        poner(&figura, medidas.figura);
+        if ampliada { ocultar(&figura) } else { poner(&figura, medidas.figura) }
     }
     let Some(panel) = app.get_webview_window("panel") else { return };
-    if alto > 0 {
-        poner(&panel, medidas.panel);
-    } else if let Ok(hwnd) = panel.hwnd() {
-        // SAFETY: la ventana es de este programa.
-        unsafe { ShowWindow(hwnd.0 as _, SW_HIDE) };
-    }
+    if alto > 0 { poner(&panel, medidas.panel) } else { ocultar(&panel) }
+}
+
+/// La interfaz ampliada está abierta y sin minimizar, aunque la tape otro programa.
+fn abierta(principal: isize) -> bool {
+    // SAFETY: solo consultas; si la ventana ya no existe, responden que no.
+    unsafe { IsWindowVisible(principal as _) != 0 && IsIconic(principal as _) == 0 }
 }
 
 /// Crea las dos ventanas y vigila si el sitio de la figura sigue libre.
@@ -139,8 +151,14 @@ pub fn crear(app: &AppHandle, direccion: &str) -> Result<(), Box<dyn std::error:
         })
         .build()?;
 
+    let principal = app.get_webview_window("principal").ok_or("No se encuentra la ventana principal")?.hwnd()?.0 as isize;
     let (area, escala) = pantalla();
-    app.state::<Estado>().sitio().retirada = ocupada(medir(area, escala, escala_texto(), false, 0).centro);
+    {
+        let estado = app.state::<Estado>();
+        let mut sitio = estado.sitio();
+        sitio.retirada = ocupada(medir(area, escala, escala_texto(), false, 0).centro);
+        sitio.ampliada = abierta(principal);
+    }
     colocar(app);
     let app = app.clone();
     spawn(move || {
@@ -150,11 +168,24 @@ pub fn crear(app: &AppHandle, direccion: &str) -> Result<(), Box<dyn std::error:
             sleep(VIGILANCIA);
             let ahora @ ((area, escala), texto) = medidas();
             let ocupado = ocupada(medir(area, escala, texto, false, 0).centro);
-            let retirada = app.state::<Estado>().sitio().retirada;
+            let ampliada = abierta(principal);
+            let (retirada, ampliada_antes) = {
+                let estado = app.state::<Estado>();
+                let sitio = estado.sitio();
+                (sitio.retirada, sitio.ampliada)
+            };
             // Dos lecturas iguales: mientras se abre o se arrastra una ventana, la figura no va y viene.
-            if (ocupado != retirada && ocupado == antes) || ahora != pantalla_antes {
-                app.state::<Estado>().sitio().retirada = ocupado;
+            // Al abrir o cerrar la ampliada no se espera: la figura debe reaparecer ya en su sitio.
+            if (ocupado != retirada && ocupado == antes) || ampliada != ampliada_antes || ahora != pantalla_antes {
+                {
+                    let estado = app.state::<Estado>();
+                    let mut sitio = estado.sitio();
+                    (sitio.retirada, sitio.ampliada) = (ocupado, ampliada);
+                }
                 colocar(&app);
+                if ampliada != ampliada_antes && let Some(figura) = app.get_webview_window("figura") {
+                    let _ = figura.eval(format!("window.mostrada?.({})", !ampliada)); // oculta, no se dibuja
+                }
             }
             (antes, pantalla_antes) = (ocupado, ahora);
         }

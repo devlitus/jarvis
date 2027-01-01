@@ -234,11 +234,14 @@ function dibujar(ahora: number) {
   antes = ahora;
   espera = window.setTimeout(pedirFotograma, 1000 / (quieto.matches ? 6 : FPS[estado]) - 4);
 }
+let oculta = false;
 function pedirFotograma() {
   clearTimeout(espera);
-  pedido ||= requestAnimationFrame(dibujar);
+  if (!oculta) pedido ||= requestAnimationFrame(dibujar);
 }
 pedirFotograma();
+// La llama la aplicación de escritorio (src-tauri/src/figura.rs): oculta, no gasta tarjeta gráfica.
+Object.assign(window, { mostrada(si: boolean) { oculta = !si; pedirFotograma(); } });
 
 /* ---------- Consumo ---------- */
 function mostrarUso(uso: Uso) {

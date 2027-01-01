@@ -131,7 +131,7 @@ pub fn mostrar(app: &AppHandle) {
 /// Icono junto al reloj: abre la conversación y permite salir.
 fn crear_icono(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[
-        &MenuItem::with_id(app, "abrir", "Abrir la conversación", true, None::<&str>)?,
+        &MenuItem::with_id(app, "abrir", "Abrir la interfaz ampliada", true, None::<&str>)?,
         &MenuItem::with_id(app, "salir", "Salir de Jarvis", true, None::<&str>)?,
     ])?;
     let mut icono = TrayIconBuilder::new()
