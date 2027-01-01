@@ -115,7 +115,7 @@ void main() {
   gl_PointSize = max(px * 26., 9.) * (.7 + .5 * prof) * sqrt(fuerza);
   col = vec4(mix(VIOLETA, vec3(1.), .35) * 2.6 * (.35 + .65 * prof), 1.) * min(fuerza, 1.5);
 }`;
-export const PUNTO_F =`#version 300 es
+export const PUNTO_F = `#version 300 es
 precision highp float; in vec4 col; out vec4 o;
 void main() { float d = length(gl_PointCoord - .5) * 2.; o = col * smoothstep(1., .1, d); }`;
 
@@ -269,13 +269,15 @@ export class Anillo {
       if (encendidas <= quiere) break;
       if (l.encendida) { l.encendida = false; l.destello = DESTELLO; encendidas--; }
     }
+    // Si se despiden varias a la vez, se reparten el brillo: sumado, dejaría la figura en blanco.
+    const cima = 1 + 4 / Math.max(1, this.#luces.filter(l => l.destello).length);
     let n = 0;
     this.#luces.forEach((l, i) => {
       l.posicion = (l.posicion + dt * (.11 + i * .004)) % 1; // cada una a su paso
       if (l.destello) { // crece deprisa y se apaga
         l.destello = Math.max(0, l.destello - real);
         const t = 1 - l.destello / DESTELLO;
-        l.fuerza = t < .3 ? 1 + t / .3 * 4 : 5 * ((1 - t) / .7) ** 2;
+        l.fuerza = t < .3 ? 1 + t / .3 * (cima - 1) : cima * ((1 - t) / .7) ** 2;
       } else l.fuerza = mezcla(l.fuerza, l.encendida ? 1 : 0, 1 - Math.exp(-real * 3));
       if (!l.encendida && !l.destello) { l.fuerza = 0; return; }
       this.#posiciones[n] = l.posicion;
