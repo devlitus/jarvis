@@ -70,7 +70,7 @@ function arrancarOido() {
   p.stdin.on("error", () => {});
   createInterface({ input: p.stdout }).on("line", linea => {
     const r = JSON.parse(linea);
-    if (r.listo) situar("oido", "lista", "Whisper, en este equipo");
+    if (r.listo) situar("oido", "lista", r.detalle);
     else esperas.shift()?.(r);
   });
   p.on("close", () => {

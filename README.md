@@ -106,10 +106,12 @@ Abra Claude Code en el repositorio y envíe un mensaje: la respuesta se leerá e
 
 Es una aplicación de escritorio hecha con Tauri 2, que muestra una página web local dentro de una ventana propia. Al abrirse arranca `interfaz/servidor.ts` y al cerrarse lo detiene.
 
-Requiere Node 24 o posterior, pnpm, Rust con las herramientas de C++ de Visual Studio y el modelo `Systran/faster-whisper-small` en la caché de Hugging Face. Para prepararla:
+Requiere Node 24 o posterior, pnpm, Rust con las herramientas de C++ de Visual Studio y dos modelos de dictado en la caché de Hugging Face: `dropbox-dash/faster-whisper-large-v3-turbo` (1,6 GB, para la tarjeta gráfica) y `Systran/faster-whisper-small` (la reserva, para la CPU). Para prepararla:
 
 ```powershell
 uv sync --project interfaz/oido
+interfaz/oido/.venv/Scripts/hf.exe download dropbox-dash/faster-whisper-large-v3-turbo
+interfaz/oido/.venv/Scripts/hf.exe download Systran/faster-whisper-small
 pnpm -C interfaz install
 pnpm -C interfaz compilar
 ```
@@ -134,7 +136,7 @@ Claude puede leer y modificar archivos y ejecutar comandos de PowerShell, siempr
 
 Si la respuesta no se entiende, vuelve a preguntar. Si no contesta, la petición sigue pendiente: mantenga el espaciador para responder cuando quiera.
 
-El dictado se transcribe en el propio equipo, con la CPU. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo se cambia con la variable `JARVIS_MODELO` (`sonnet` por defecto).
+El dictado se transcribe en el propio equipo, con la tarjeta gráfica. Necesita el entorno `voz/rapido/.venv`, del que toma las bibliotecas de CUDA. Si no puede usarla, recurre a la CPU con el modelo pequeño, más lento y menos preciso; para forzarlo, defina `JARVIS_OIDO=cpu`. El texto va a Claude Code (`claude -p`), que usa los límites de la suscripción. El modelo se cambia con la variable `JARVIS_MODELO` (`sonnet` por defecto).
 
 ### Qué se lee
 
