@@ -388,7 +388,6 @@ interfaz/
   web/                Páginas: conversación, figura y panel
   src-tauri/          Aplicación de escritorio: figura, tecla para hablar, icono y ventanas
   oido/               Transcripción local con Whisper
-  maqueta.html        Primera maqueta, con datos de ejemplo y otra figura
 voz/
   servidor.py         Servidor local de síntesis y reproducción
   pronunciacion.json  Palabras que se leen de otra forma: "Git" como "Guit"
