@@ -5,44 +5,17 @@
  * El anillo es el de anillo.ts, con el fondo transparente y los fotogramas limitados: está siempre a la vista y comparte la
  * tarjeta gráfica con ComfyUI y Blender. Solo muestra lo que dice la página principal (puente.ts).
  */
-import { Anillo, COMUN, PANTALLA, quieto, type Estado } from "./anillo.ts";
+import { Anillo, PANTALLA, TRANSPARENTE_F, quieto, type Estado } from "./anillo.ts";
 import { decir, nivelDeUso, oir, renovacion, type DeLaPrincipal, type Uso } from "./puente.ts";
 
 const FPS: Record<Estado, number> = { reposo: 12, escuchando: 30, pensando: 24, hablando: 30, permiso: 12 };
 const FPS_CON_LUCES = 20; // como mínimo: a 12, las luces de los subagentes avanzan a saltos
 
-// Composición final: la luz encima de una base oscura que sigue la silueta, todo con alfa premultiplicado.
-const FINAL_F = COMUN + `
-in vec2 uv; out vec4 o; uniform sampler2D tex, brillo, cerca, ancha; uniform float destello;
-float densidad(sampler2D s) {
-  vec2 p = 1. / vec2(textureSize(s, 0));
-  return .25 * (texture(s, uv + p * .6).a + texture(s, uv - p * .6).a + texture(s, uv + p * vec2(.6,-.6)).a + texture(s, uv - p * vec2(.6,-.6)).a);
-}
-void main() {
-  vec2 p = (uv * 2. - 1.) / escala; float r = length(p);
-  float borde = 1. - smoothstep(1.08, 1.37, r); // nada llega al canto del lienzo: no hay rectángulo
-  vec2 ca = (uv - .5) * .0022;
-  vec3 c = vec3(texture(tex, uv + ca).r, texture(tex, uv).g, texture(tex, uv - ca).b) * .82;
-  c += texture(brillo, uv).rgb * .24;
-  c += tinte(.55) * destello * (.010 / (r * r + .010) * 1.3 + .16 * exp(-r * 2.6)) * (1. - smoothstep(.3, .9, r));
-  c += tono * destello * exp(-r * r * 260.);
-  c = (1. - exp(-c * 1.75)) * borde;
-
-  // Solo donde hay hilo (umbral), para que la base no sobresalga como un halo.
-  float silueta = smoothstep(.13, .44, densidad(cerca) * .6 + densidad(ancha) * .4);
-  float nucleo = 1. - smoothstep(.28, .48, r); // el centro vacío también necesita fondo para su luz
-  float base = .88 * max(silueta, nucleo) * borde;
-
-  float luzA = max(c.r, max(c.g, c.b));
-  float resto = base * (1. - luzA);
-  o = vec4(c + vec3(.006,.024,.050) * resto, luzA + resto);
-}`;
-
 const lienzo = document.querySelector<HTMLCanvasElement>("#escena")!;
 const gl = lienzo.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true, depth: false, powerPreference: "low-power" });
 if (!gl?.getExtension("EXT_color_buffer_float")) throw new Error("La figura necesita WebGL 2 con aceleración gráfica");
 const anillo = new Anillo(gl, { tramos: 14400, lados: 6, niveles: 5 });
-const pFinal = anillo.programa(PANTALLA, FINAL_F);
+const pFinal = anillo.programa(PANTALLA, TRANSPARENTE_F);
 
 let estado: Estado = "reposo", volumen = 0; // lo que dice la página principal
 let uso = 0; // porcentaje; sin dato, ninguna chispa encendida

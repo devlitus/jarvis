@@ -1,5 +1,6 @@
 /**
- * El anillo de Jarvis, común a la interfaz compacta (figura.ts) y a la ampliada (escena.ts).
+ * El anillo de Jarvis, común a la interfaz compacta (figura.ts), a la ampliada (escena.ts) y a los hologramas de los
+ * subagentes (hologramas.ts).
  *
  * Un único hilo de luz sin principio ni fin, tejido alrededor de un centro vacío. Es un tubo de cristal con volumen, que se
  * tapa a sí mismo. Por él corre un punto brillante que deja una estela. La forma no cambia nunca; el estado se expresa con el
@@ -30,6 +31,34 @@ vec4 proyectar(vec3 p) { float w = 3.2 - p.z; return vec4(centro * w + p.xy * es
 `;
 export const PANTALLA = `#version 300 es
 out vec2 uv; void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
+
+// Composición final sobre fondo transparente, para la figura compacta y los hologramas: la luz encima de una base oscura que
+// sigue la silueta, todo con alfa premultiplicado.
+export const TRANSPARENTE_F = COMUN + `
+in vec2 uv; out vec4 o; uniform sampler2D tex, brillo, cerca, ancha; uniform float destello;
+float densidad(sampler2D s) {
+  vec2 p = 1. / vec2(textureSize(s, 0));
+  return .25 * (texture(s, uv + p * .6).a + texture(s, uv - p * .6).a + texture(s, uv + p * vec2(.6,-.6)).a + texture(s, uv - p * vec2(.6,-.6)).a);
+}
+void main() {
+  vec2 p = (uv * 2. - 1.) / escala; float r = length(p);
+  float borde = 1. - smoothstep(1.08, 1.37, r); // nada llega al canto del lienzo: no hay rectángulo
+  vec2 ca = (uv - .5) * .0022;
+  vec3 c = vec3(texture(tex, uv + ca).r, texture(tex, uv).g, texture(tex, uv - ca).b) * .82;
+  c += texture(brillo, uv).rgb * .24;
+  c += tinte(.55) * destello * (.010 / (r * r + .010) * 1.3 + .16 * exp(-r * 2.6)) * (1. - smoothstep(.3, .9, r));
+  c += tono * destello * exp(-r * r * 260.);
+  c = (1. - exp(-c * 1.75)) * borde;
+
+  // Solo donde hay hilo (umbral), para que la base no sobresalga como un halo.
+  float silueta = smoothstep(.13, .44, densidad(cerca) * .6 + densidad(ancha) * .4);
+  float nucleo = 1. - smoothstep(.28, .48, r); // el centro vacío también necesita fondo para su luz
+  float base = .88 * max(silueta, nucleo) * borde;
+
+  float luzA = max(c.r, max(c.g, c.b));
+  float resto = base * (1. - luzA);
+  o = vec4(c + vec3(.006,.024,.050) * resto, luzA + resto);
+}`;
 
 // 144 vueltas pequeñas y 55 grandes; al no tener divisor común, pasa por todas partes antes de cerrarse.
 const HILO = COMUN + `

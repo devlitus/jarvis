@@ -59,16 +59,10 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .escuchando .estado { color: #58f0b4; }
 .pensando .estado { color: #b79bff; }
 .permiso .estado { color: var(--aviso); }
-.frase { font: 300 27px/1.3 var(--titular); text-align: center; text-wrap: balance; max-width: 25em; min-height: 2.6em; margin: 6px 0 14px; text-shadow: 0 0 24px rgba(2, 8, 14, .9); }
-.frase i { font-style: normal; opacity: .22; transition: opacity .16s, text-shadow .5s; }
-.frase i.dicha { opacity: 1; }
-.frase.oida { color: var(--suave); }
 .mandos { display: flex; gap: 12px; min-height: 46px; }
 .mandos button { min-width: 112px; padding: 10px 22px; border-radius: 23px; border: 1px solid var(--linea); background: rgba(4, 16, 26, .6); touch-action: none; user-select: none; transition: background .2s, box-shadow .2s; }
 .mandos button:hover:not(:disabled) { background: var(--velo); }
 .mandos button:disabled { opacity: .45; cursor: default; }
-.permiso .frase { min-height: 0; overflow-wrap: anywhere; }
-.permiso .nucleo { flex: 1 1 0; }
 .cambio { width: min(100%, 860px); min-height: 0; margin-bottom: 14px; display: flex; flex-direction: column; }
 .cambio[hidden] { display: none; }
 .cambio .nota { min-height: 0; text-align: center; margin-bottom: 6px; }
@@ -155,6 +149,22 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app .interruptor input:checked::after { transform: translateX(22px); background: radial-gradient(circle at 35% 30%, #fff, var(--luz) 50%, #1b6c97); box-shadow: 0 0 14px var(--luz); }
 
 .app .piezas .lista::before { background: radial-gradient(circle at 35% 30%, #fff, var(--luz) 45%, #1b6c97); border: 0; box-shadow: 0 0 12px var(--luz); }
+
+/* Un holograma por cada subagente en marcha (hologramas.ts): todos en una fila, encogiendo cuanto haga falta. */
+.app .hologramas { --violeta: #b79bff; flex: none; display: flex; justify-content: center; gap: clamp(2px, .7vw, 22px); width: 100%; height: 92px; padding-top: 6px; }
+.app .holograma { flex: 0 1 19em; min-width: 0; min-height: 0; display: flex; flex-direction: column; text-align: center; text-shadow: 0 0 10px var(--fondo), 0 0 4px var(--fondo); container-type: inline-size; transform-origin: 50% 70%; animation: holograma-entra .6s cubic-bezier(.2, .6, .3, 1) backwards; }
+.app .holograma.saliendo { animation: holograma-sale .6s ease-in forwards; }
+.app .proyeccion { position: relative; flex: 1; min-height: 0; container-type: size; }
+/* El haz y la base de luz de la que flota la figura */
+.app .proyeccion::before { content: ""; position: absolute; left: calc(50% - 38cqmin); bottom: 7cqmin; width: 76cqmin; height: 66cqmin; background: linear-gradient(to top, rgba(183, 155, 255, .3), transparent); clip-path: polygon(24% 100%, 76% 100%, 100% 0, 0 0); }
+.app .proyeccion::after { content: ""; position: absolute; left: calc(50% - 34cqmin); bottom: 1px; width: 68cqmin; height: 13cqmin; border: 1px solid rgba(183, 155, 255, .8); border-radius: 50%; background: radial-gradient(closest-side, rgba(199, 176, 255, .6), rgba(183, 155, 255, .08)); box-shadow: 0 0 12px rgba(160, 110, 255, .6); }
+.app .proyeccion canvas { position: absolute; z-index: 1; left: calc(50% - 59cqmin); bottom: -8cqmin; width: 118cqmin; height: 118cqmin; filter: brightness(1.45); animation: holograma-flota 3.4s ease-in-out infinite alternate; }
+.app .quien { flex: none; font: 400 max(9px, min(.92em, 11cqw))/1.3 var(--titular); color: var(--violeta); overflow-wrap: anywhere; }
+.app .tarea { display: none; flex: none; overflow: hidden; font-size: .84em; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+@keyframes holograma-entra { from { opacity: 0; transform: scale(.1); } }
+@keyframes holograma-sale { 30% { opacity: 1; filter: brightness(2.8); transform: scale(1.08); } to { opacity: 0; filter: brightness(2); transform: scale(.7); } }
+@keyframes holograma-flota { from { transform: translateY(1.5cqmin); } to { transform: translateY(-2.5cqmin); } }
+@media (prefers-reduced-motion: reduce) { .app .holograma, .app .proyeccion canvas { animation: none; } }
 
 /* Archivos */
 .app .archivos ul { flex: 0 1 auto; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: 8px; }
@@ -245,12 +255,14 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .mensajes p { max-width: 88%; }
   .app .mensajes .yo { align-self: flex-end; }
 
-  /* El texto del centro conserva su tamaño: de él depende el hueco de la figura. */
+  /* El rótulo y los hologramas tienen altura fija: de ellos depende el hueco de la figura, que así no salta. */
   .app .centro { position: absolute; left: 27vw; top: 0; width: 46vw; height: 100%; padding-top: 5vh; text-align: center; font-size: clamp(14px, calc(8px + .33vw), 19px); pointer-events: none; }
   .app .centro > * { pointer-events: auto; }
-  .app .nucleo { margin: 3vh 0; transition: transform .55s cubic-bezier(.2, .6, .3, 1); }
-  .app .estado { font-size: 1.2em; }
-  .app .frase { font-size: 1.9em; }
+  .app .nucleo { margin: 1vh 0 0; transition: transform .55s cubic-bezier(.2, .6, .3, 1); }
+  .app .estado { flex: none; max-width: 100%; height: 1.4em; min-height: 0; overflow: hidden; font-size: 1.2em; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+  .app .hologramas { height: max(14vh, 110px); }
+  .app .tarea { display: block; }
+  @container (max-width: 90px) { .app .tarea { display: none; } }
   .app .teclas { font-size: .82em; margin-top: 16px; }
 
   /* La base, el arco y sus líneas, del color del estado */
@@ -333,7 +345,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .preparacion { overflow: auto; place-items: center; background: radial-gradient(circle at 50% 20%, #07243a, var(--fondo) 60%); }
 .preparacion main { width: min(100%, 620px); padding: 32px 24px; }
 .preparacion h1 { margin: 0; font: 300 17px/1.3 var(--titular); color: var(--luz); text-align: center; }
-.preparacion .frase { min-height: 0; margin: 6px auto 20px; }
+.preparacion .frase { font: 300 27px/1.3 var(--titular); text-align: center; text-wrap: balance; max-width: 25em; margin: 6px auto 20px; text-shadow: 0 0 24px rgba(2, 8, 14, .9); }
 .preparacion .nota { margin: 20px 0; text-align: center; overflow-wrap: anywhere; }
 .preparacion .mandos { justify-content: center; }
 .preparacion [hidden] { display: none; }
@@ -355,13 +367,15 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .archivos .dentro { gap: 10px; }
   .arrastrando .app .archivos { border-color: var(--luz); background: var(--velo); box-shadow: 0 0 34px rgba(100, 200, 255, .25); }
   body:not(.arrastrando) .archivos:not(.con) { display: none; }
-  /* El aviso cae sobre la figura, sin tapar la frase ni los botones de debajo */
+  /* Sin subagentes, su fila no ocupa sitio */
+  .app .hologramas:empty { display: none; }
+  /* El aviso cae sobre la figura, sin tapar el rótulo ni los hologramas de debajo */
   .app .lugar-aviso { grid-area: centro; align-self: start; justify-self: center; width: min(100%, 560px); max-height: calc(100% - 170px); min-height: 0; margin-top: 12px; z-index: 1; display: flex; flex-direction: column; }
   .app .lugar-aviso:not(.visible) { display: none; }
   .ficha .tipo { display: none; }
   .ficha { padding-left: 12px; }
   .teclas { display: none; }
-  .frase { font-size: 22px; }
+  .preparacion .frase { font-size: 22px; }
 }
 @media (max-width: 600px) {
   body { height: auto; overflow: auto; }

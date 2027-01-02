@@ -3,6 +3,7 @@ import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animar, escena } from "./escena.ts";
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
+import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
 import { devolver, listo, preparar, tomar } from "./microfono.ts";
 import { animarPlacas, proyectar } from "./placas.ts";
 import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, type Uso } from "./puente.ts";
@@ -16,7 +17,6 @@ const NOTAS: Record<string, string> = {
   completo: "Lee toda la respuesta, salvo código y tablas.",
 };
 const HERRAMIENTAS: Record<string, string> = { Read: "Leyendo un archivo", Glob: "Buscando archivos", Grep: "Buscando en el proyecto", Edit: "Preparando un cambio", Write: "Preparando un archivo", PowerShell: "Preparando un comando", ToolSearch: "Buscando herramientas" };
-const LETRAS_POR_SEGUNDO = 17.3; // ritmo medido de la voz: sirve para iluminar las palabras a su paso
 const ESPERA_VOZ_MS = 30_000;
 
 /* ---------- Estado y textos ---------- */
@@ -33,14 +33,12 @@ function rotular(texto: string) {
     if (n >= texto.length) clearInterval(cifrado);
   }, 28);
 }
-function poner(estado: Estado, rotulo: string, frase = "", oida = false) {
+function poner(estado: Estado, rotulo: string) {
   document.body.classList.remove(escena.estado);
   document.body.classList.add(estado);
   escena.estado = estado;
   escena.nivel = 0;
   rotular(rotulo);
-  $("frase").textContent = frase;
-  $("frase").classList.toggle("oida", oida);
   publicar();
 }
 function anotar(clase: "yo" | "jarvis" | "aviso", texto: string) {
@@ -58,7 +56,7 @@ function avisar(texto: string) {
   esperando = false;
   anotar("aviso", texto);
   avisarFuera(texto);
-  reposar("A la espera", texto);
+  reposar();
 }
 
 /* ---------- Figura y panel del escritorio (puente.ts) ---------- */
@@ -210,7 +208,7 @@ async function enviar(texto: string) {
   avisarFuera("");
   esperando = true;
   clearTimeout(relojVoz);
-  poner("pensando", "Pensando", texto, true);
+  poner("pensando", "Pensando");
   const adjuntos = await tomarArchivos();
   if (!texto && !adjuntos.length) return informar("No he podido preparar los archivos.");
   const r = await pedir("/mensaje", JSON.stringify({ texto, adjuntos })).catch(() => undefined);
@@ -229,32 +227,6 @@ function callar(conservar = false) {
   return pedir("/callar", JSON.stringify({ conservar })).catch(() => {});
 }
 
-let palabras: { i: HTMLElement; hasta: number }[] = [], frases: { texto: string; desde: number }[] = [], fraseActual = -1;
-function empezarVoz(texto: string) {
-  let desde = 0;
-  frases = texto.split(/(?<=[.?!…])\s+|\n+/).map(f => { const r = { texto: f, desde }; desde += f.length + 1; return r; });
-  fraseActual = -1;
-  poner("hablando", "Hablando");
-  iluminar(0);
-}
-function iluminar(segundos: number) {
-  const letra = segundos * LETRAS_POR_SEGUNDO;
-  const n = Math.max(0, frases.findLastIndex(f => f.desde <= letra));
-  if (n !== fraseActual && frases[n]) {
-    fraseActual = n;
-    let hasta = frases[n].desde;
-    palabras = frases[n].texto.split(/\s+/).map(p => {
-      const i = document.createElement("i");
-      i.textContent = p;
-      const palabra = { i, hasta };
-      hasta += p.length + 1;
-      return palabra;
-    });
-    $("frase").replaceChildren(...palabras.flatMap(p => [p.i, " "]));
-  }
-  for (const p of palabras) p.i.classList.toggle("dicha", p.hasta <= letra);
-}
-
 let retraso = .1;
 function alSonar(e: any) {
   if (e.retraso) retraso = e.retraso;
@@ -269,9 +241,9 @@ function alSonar(e: any) {
     }
     if (e.fase === "inicio") {
       if (e.propia) { esperando = false; clearTimeout(relojVoz); }
-      empezarVoz(e.texto);
+      poner("hablando", "Hablando");
     } else if (escena.estado === "hablando") {
-      if (e.fase === "nivel") { escena.nivel = e.nivel; iluminar(e.sonado); }
+      if (e.fase === "nivel") escena.nivel = e.nivel;
       else if (esperando) poner("pensando", "Pensando");
       else poner("reposo", "A la espera");
     }
@@ -282,12 +254,12 @@ function alResponder(e: { bien: boolean; texto: string }) {
   const visible = e.texto.split("\n").filter(l => !l.includes("🔊")).join("\n").trim() || e.texto.replace("🔊", "").trim();
   anotar("jarvis", visible);
   if (!esperando) return;
-  if (!$<HTMLInputElement>("voz").checked) { esperando = false; avisarFuera(visible); return poner("reposo", "Voz desactivada", visible); }
+  if (!$<HTMLInputElement>("voz").checked) { esperando = false; avisarFuera(visible); return poner("reposo", "Voz desactivada"); }
   poner("pensando", "Preparando la voz");
   relojVoz = window.setTimeout(() => {
     esperando = false;
     avisarFuera(visible); // lo que no se puede oír, que se pueda leer
-    poner("reposo", "La voz no ha respondido", visible);
+    poner("reposo", "La voz no ha respondido");
   }, ESPERA_VOZ_MS);
 }
 
@@ -299,6 +271,7 @@ eventos.onmessage = m => {
     sesion = e.sesion ?? sesion;
     uso = e.uso ?? null;
     escena.agentes = e.agentes ?? 0;
+    mostrarAgentes(e.lista ?? []);
     pintarPiezas();
     mostrarAjustes(e.ajustes);
     mostrarCarpeta(e.carpeta);
@@ -309,7 +282,7 @@ eventos.onmessage = m => {
     entregar();
   }
   if (e.tipo === "uso") { uso = e.uso; pintarPiezas(); publicar(); }
-  if (e.tipo === "agentes") { escena.agentes = e.numero; publicar(); }
+  if (e.tipo === "agentes") { escena.agentes = e.numero; mostrarAgentes(e.lista ?? []); publicar(); }
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }
@@ -319,7 +292,7 @@ eventos.onmessage = m => {
     mostrarCarpeta(e.carpeta);
     $("mensajes").replaceChildren(); // lo de la carpeta anterior no se mezcla
     if (e.retomada) anotar("aviso", "Continúa la conversación anterior de esta carpeta.");
-    poner("reposo", "A la espera", `Trabajo en ${e.carpeta.nombre}.`);
+    poner("reposo", "A la espera");
   }
   if (e.tipo === "permiso") {
     permisos.push(e.permiso);
@@ -336,7 +309,7 @@ eventos.onmessage = m => {
   if (e.tipo === "respuesta") alResponder(e);
   if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? (e.herramienta.startsWith("mcp__escritorio__") ? "Colocando ventanas" : /^mcp__(blender|comfyui)__/.test(e.herramienta) ? `Usando ${NOMBRES[e.herramienta.split("__")[1]]}` : "Trabajando"));
 };
-eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
+eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; mostrarAgentes([]); for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
 
 /* ---------- Permisos ---------- */
 const permisos: Permiso[] = [];
@@ -357,12 +330,12 @@ function notaDe(p: Permiso) {
 function mostrarPermiso(texto = "") {
   const p = permisos[0];
   observacion = { id: p.id, texto };
-  poner("permiso", "Necesito su permiso", tituloPermiso()); // el cambio y la nota salen en el aviso, desde publicar()
+  poner("permiso", "Necesito su permiso"); // qué se pide, el cambio y la nota salen en el aviso, desde publicar()
 }
 /** Vuelve a lo que estuviera pendiente: un permiso o nada. */
-function reposar(rotulo = "A la espera", frase = "") {
+function reposar(rotulo = "A la espera") {
   if (permisos.length) mostrarPermiso();
-  else poner("reposo", rotulo, frase);
+  else poner("reposo", rotulo);
 }
 async function decidir(permitir: boolean, mensaje = "", todo = false) {
   const p = permisos[0];
@@ -461,7 +434,7 @@ async function escuchar(automatica = false, global = false) {
     if (!consultado) callar(true);
     else if (!automatica) callarVoz();
     if (!toma) {
-      poner("pensando", "Abriendo el micrófono", consultado ? tituloPermiso() : "");
+      poner("pensando", "Abriendo el micrófono");
       flujo = await microfono;
       if (esta.automatica) await new Promise<void>(r => { esta.empezar = r; setTimeout(r, ECO_MS); });
       if (esta.suelto) { grabacion = undefined; return descartar("Micrófono listo", "Mantenga pulsado hasta terminar de hablar."); }
@@ -469,7 +442,7 @@ async function escuchar(automatica = false, global = false) {
     }
     const { trozos, grabadora, fin, inicio } = toma;
     situar("micro", "lista", flujo!.getAudioTracks()[0].label || "Permitido");
-    poner("escuchando", "Le escucho", consultado ? tituloPermiso() : "");
+    poner("escuchando", "Le escucho");
 
     contexto = new AudioContext();
     const analizador = contexto.createAnalyser(), muestras = new Float32Array(1024);
@@ -507,7 +480,7 @@ async function escuchar(automatica = false, global = false) {
 }
 async function transcribir(trozos: Blob[], este: Pendiente) {
   pendientes.push(este);
-  poner("pensando", "Transcribiendo", este.consultado && permisos.length ? tituloPermiso() : "");
+  poner("pensando", "Transcribiendo");
   let fallo = "";
   try {
     const audio = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await new Blob(trozos).arrayBuffer());
@@ -528,7 +501,7 @@ async function transcribir(trozos: Blob[], este: Pendiente) {
 function descartar(rotulo?: string, frase?: string) {
   if (frase) avisarFuera(`${rotulo}. ${frase}`, true);
   if (pendientes.length && !permisos.length) poner("pensando", "Transcribiendo");
-  else reposar(rotulo, frase);
+  else reposar(rotulo);
 }
 /** Avisa sin tapar el dictado en curso. */
 function informar(texto: string) {
@@ -578,7 +551,7 @@ function cancelar() {
 }
 // Las llama la aplicación de escritorio (src-tauri/src/main.rs).
 Object.assign(window, {
-  mostrada(si: boolean) { animar(si); animarPlacas(si); },
+  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); },
   tecla(cambio: "pulsada" | "soltada" | "combinada") {
     if (cambio === "pulsada") escuchar(false, true);
     else if (cambio === "soltada") soltar();

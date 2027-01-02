@@ -404,11 +404,20 @@ let enTurno = false; // Claude está respondiendo, a un mensaje o al informe de 
 let cortado = false; // se ha interrumpido un turno que no respondía a un mensaje
 let tareas = 0; // subagentes en marcha
 let enMarcha = 0; // también los comandos en segundo plano
-function atender(lista: { task_type: string; subagent_type?: string; description: string }[]) {
+let encargos: { id: string; agente?: string; modelo?: string; tarea: string }[] = []; // los subagentes, para la página
+function atender(lista: { task_type: string; task_id?: string; subagent_type?: string; description: string }[]) {
   const agentes = lista.filter(t => t.task_type === "local_agent");
   enMarcha = lista.length;
   tareas = agentes.length;
-  emitir({ tipo: "agentes", numero: tareas }); // la figura enciende una luz por cada uno
+  const iguales = new Map<string, number>();
+  encargos = agentes.map(({ task_id, subagent_type: agente = "", description: tarea }) => {
+    // Sin identificador, uno que no cambie mientras siga: lo que hace y cuál es de los que hacen lo mismo.
+    const clave = `${agente}:${tarea}`, n = iguales.get(clave) ?? 0;
+    iguales.set(clave, n + 1);
+    const modelo = Object.hasOwn(AGENTES, agente) ? AGENTES[agente as keyof typeof AGENTES].model : undefined;
+    return { id: task_id ?? `${clave}#${n}`, agente, modelo, tarea };
+  });
+  emitir({ tipo: "agentes", numero: tareas, lista: encargos }); // la figura enciende una luz y la página, un holograma por cada uno
   situar("agentes", tareas ? "cargando" : "lista", agentes.map(t => `${t.subagent_type}: ${t.description}`).join(" · ") || "Ninguno en marcha");
 }
 function arrancarClaude() {
@@ -919,6 +928,7 @@ const WEB: Record<string, [string, string]> = {
   "/archivos.ts": ["archivos.ts", "text/javascript"],
   "/anillo.ts": ["anillo.ts", "text/javascript"],
   "/escena.ts": ["escena.ts", "text/javascript"],
+  "/hologramas.ts": ["hologramas.ts", "text/javascript"],
   "/microfono.ts": ["microfono.ts", "text/javascript"],
   "/respuesta.ts": ["respuesta.ts", "text/javascript"],
   "/principal.ts": ["principal.ts", "text/javascript"],
@@ -973,7 +983,7 @@ const servidor = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" });
       paginas.add(res);
       req.on("close", () => paginas.delete(res));
-      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
+      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, lista: encargos, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
     }
     // Claude pregunta si hay un canal de avisos: no lo hay.
     if (ruta === "/mcp" && req.method !== "POST") return responder(res, 405, { error: "Solo admite POST" });
