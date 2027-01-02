@@ -111,7 +111,9 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app .pieza { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .app .dentro { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
-/* El marco Órbita de cada apartado y del aviso; lo traza placas.ts */
+/* El marco Órbita de cada apartado y del aviso; lo traza placas.ts. La cara trasera, los cantos y las anclas solo se ven
+   con sitio para la profundidad. */
+.app .trasera, .app .canto, .app .ancla { display: none; }
 .app .definiciones { position: absolute; width: 0; height: 0; }
 .app .forma { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .app stop:nth-child(1) { stop-color: #15415e; stop-opacity: .78; }
@@ -123,6 +125,12 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app .forma path.borde { stroke-width: 1; opacity: .45; }
 .app .forma path.fino { stroke-width: 2; }
 .app .forma path.tenue { opacity: .45; }
+/* El del aviso: doble, con refuerzos en las esquinas y resplandor */
+.app #aviso .forma:not(.trasera) { filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tono) 60%, transparent)); }
+.app #aviso .forma path.borde { stroke-width: 2.5; opacity: 1; }
+.app #aviso .forma path.interior { stroke-width: 1.2; opacity: .55; }
+.app #aviso .forma path.refuerzo { stroke-width: 7; stroke: color-mix(in srgb, var(--tono) 72%, white); }
+.app #aviso .forma path.pestana { stroke-width: 6; }
 
 /* Botones con relieve: se hunden al pulsarlos */
 .app button.tecla, .app .mandos button.tecla { padding: .65em 1.3em; border: 0; border-radius: 0; color: var(--texto); background: linear-gradient(#1d4a66, #0d2a3d); box-shadow: inset 0 1px rgba(255, 255, 255, .35), 0 5px #071c2a, 0 5px 0 1px rgba(134, 214, 255, .35), 0 12px 22px rgba(0, 0, 0, .5); transition: transform .1s, box-shadow .1s, filter .2s; }
@@ -181,23 +189,43 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app #aviso .mandos { flex: none; flex-wrap: wrap; gap: 1em; min-height: 0; margin-top: 1.1em; padding-bottom: 5px; }
 .app #aviso .mandos button { flex: 0 1 auto; min-width: 7em; }
 
-/* Con sitio, los apartados rodean la figura, escalonados, y un arco graduado los une a ella. */
+/* Con sitio, los apartados rodean la figura, escalonados y girados hacia ella en un mismo espacio, y un arco graduado los une
+   a ella. */
 @media (min-width: 1081px) {
-  /* Las columnas son más estrechas que en una pantalla sin figura grande: entre ellas y la figura debe caber el aviso. */
   .app {
-    --suave: #a9c9dd; --linea: rgba(134, 214, 255, .32); --orilla: 12px; --margen: 1.8vw; --ancho: clamp(220px, 21vw, 800px); --escalon: 3.6vw; --encoger: 1;
-    font-size: clamp(14px, calc(6px + .39vw), 20px);
+    --suave: #a9c9dd; --linea: rgba(134, 214, 255, .32); --margen: 3.2vw; --ancho: clamp(220px, 20vw, 760px); --escalon: 3vw; --fondo-placa: 38px; --flota: 14px; --flota-titulo: 30px;
+    font-size: clamp(14px, calc(6px + .44vw), 21.5px); perspective: 1700px; perspective-origin: 50% 45%;
   }
-  .ficha.vuelo { font-size: clamp(14px, calc(6px + .39vw), 20px); }
-  .app .lado, .app .charla { position: absolute; top: 8.5vh; width: var(--ancho); height: 83vh; display: flex; flex-direction: column; justify-content: center; gap: 2.4em; transition: transform .5s cubic-bezier(.2, .6, .3, 1); }
-  .app .lado { left: var(--margen); transform-origin: 0 50%; }
+  .ficha.vuelo { font-size: clamp(14px, calc(6px + .44vw), 21.5px); }
+  .app .lado, .app .charla { position: absolute; top: 8.5vh; width: var(--ancho); height: 83vh; display: flex; flex-direction: column; justify-content: center; gap: 2.4em; }
+  .app .lado { left: var(--margen); }
   .app .charla { right: var(--margen); }
-  .app .lado .pieza { flex: 0 0 auto; transition: transform .5s cubic-bezier(.2, .6, .3, 1); }
+  .app .lado .pieza { flex: 0 0 auto; }
+
+  /* Profundidad: cuanto más cerca de la figura está un apartado, más lejos queda. */
+  .app .lado, .app .charla, .app .pieza, .app .dentro, .app .lugar-aviso { transform-style: preserve-3d; }
+  .app .pieza[data-placa=carpeta] { transform: translateZ(-90px) rotateY(21deg); }
+  .app .pieza[data-placa=piezas] { transform: translateZ(-10px) rotateY(17deg); }
+  .app .pieza[data-placa=voz] { transform: translateZ(-65px) rotateY(20deg); }
+  .app .pieza[data-placa=archivos] { transform: translateZ(-85px) rotateY(-21deg); }
+  .app .pieza[data-placa=chat] { transform: translateZ(-15px) rotateY(-17deg); }
+  /* Los contenedores no reciben clics: su plano taparía la mitad que se hunde al girar. */
+  .app .lado, .app .charla, .app .pieza, .app .dentro { pointer-events: none; }
+  .app .dentro > * { pointer-events: auto; }
+  /* El contenido flota por delante del cristal; los títulos, algo más. */
+  .app .dentro > * { transform: translateZ(var(--flota)); }
+  .app .dentro > h2 { transform: translateZ(var(--flota-titulo)); }
+
+  /* El grosor: cara trasera y cantos luminosos */
+  .app .forma.trasera { display: block; transform: translateZ(calc(-1 * var(--fondo-placa))); }
+  .app .trasera path.borde { stroke-width: 2.5; opacity: .6; fill: color-mix(in srgb, var(--tono) 7%, transparent); }
+  .app .canto { display: block; position: absolute; left: 0; top: 0; height: var(--fondo-placa); transform-origin: 0 0; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--tono) 80%, white), color-mix(in srgb, var(--tono) 34%, transparent) 12%, color-mix(in srgb, var(--tono) 16%, transparent) 84%, color-mix(in srgb, var(--tono) 70%, transparent)); }
+  .app .ancla { display: block; position: absolute; width: 0; height: 0; }
   .app .lado .pieza[data-placa=piezas] { flex: 0 1 auto; }
   /* El escalonado sigue la curva de la figura. Va en la posición, y así el arco se calcula siempre sobre el reposo. */
   .app .lado .pieza:not([data-placa=piezas]) { left: var(--escalon); }
   .app .charla .archivos { left: calc(-1 * var(--escalon)); }
-  .app .charla .pieza.archivos { flex: 0 1 auto; min-height: 7em; max-height: 36%; }
+  .app .charla .pieza.archivos { flex: 0 1 auto; min-height: 7em; max-height: 40%; }
   .app .charla .pieza.chat { flex: 0 1 60vh; }
   .app .dentro { padding: 1.15em 1.7em 1.35em; }
   .app h2 { font: 400 1.18em/1.3 var(--titular); color: var(--luz); letter-spacing: .02em; margin-bottom: .6em; }
@@ -209,7 +237,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .piezas li + li { border-top: 1px solid rgba(134, 214, 255, .1); }
   .app .piezas li::before { top: .85em; }
   .app .piezas span { grid-column: 2; font-size: .8em; }
-  .app .piezas button { grid-column: 2; justify-self: start; }
+  .app .piezas button { grid-column: 2; justify-self: start; font-size: .8em; }
   .app .modos { margin-top: 0; }
   .app .interruptor { margin: .6em 0 .35em; }
   .app .ficha b, .app .ficha small { font-size: .92em; }
@@ -220,57 +248,73 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   /* El texto del centro conserva su tamaño: de él depende el hueco de la figura. */
   .app .centro { position: absolute; left: 27vw; top: 0; width: 46vw; height: 100%; padding-top: 5vh; text-align: center; font-size: clamp(14px, calc(8px + .33vw), 19px); pointer-events: none; }
   .app .centro > * { pointer-events: auto; }
-  .app .nucleo { margin: 3vh 0; }
+  .app .nucleo { margin: 3vh 0; transition: transform .55s cubic-bezier(.2, .6, .3, 1); }
   .app .estado { font-size: 1.2em; }
   .app .frase { font-size: 1.9em; }
   .app .teclas { font-size: .82em; margin-top: 16px; }
 
-  /* El arco y sus líneas, del color del estado */
+  /* La base, el arco y sus líneas, del color del estado */
   .app .enlaces { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; --arco: var(--luz); }
   .escuchando .app .enlaces { --arco: #58f0b4; }
   .pensando .app .enlaces { --arco: #b79bff; }
   .permiso .app .enlaces { --arco: var(--aviso); }
   .app .enlaces path { fill: none; stroke: var(--arco); }
-  .app .enlaces .arco { stroke-width: 1.5; opacity: .75; }
-  .app .enlaces .tramo { stroke-width: 5; }
-  .app .enlaces .marca { opacity: .6; }
-  .app .enlaces .mayor { stroke-width: 2; }
+  .app .enlaces .arco { stroke-width: 2.5; }
+  .app .enlaces .canto-arco { stroke-width: 11; opacity: .2; }
+  .app .enlaces .tramo { stroke-width: 9; }
+  .app .enlaces .tramo.fino { stroke-width: 2; opacity: .6; }
+  .app .enlaces .marca { opacity: .75; }
+  .app .enlaces .mayor { stroke-width: 2.5; }
+  .app .enlaces .atras { stroke-width: 1.2; opacity: .32; }
+  .app .enlaces .punteado { stroke-dasharray: 2 9; stroke-width: 3; }
+  .app .enlaces .tirante { stroke-width: 1.5; opacity: .45; }
   .app .enlaces .linea { stroke: var(--luz); stroke-width: 1.3; opacity: .65; }
   .app .enlaces .nodo { fill: var(--fondo); stroke: var(--luz); stroke-width: 1.5; }
   .app .enlaces .punto { fill: #c9efff; }
   .app .enlaces g { transition: opacity .3s; }
 
-  /* Posición y ancho los calcula placas.ts: de la columna izquierda a la figura. Sale de ella al aparecer. */
+  .app .enlaces .aro { fill: none; stroke: var(--arco); stroke-width: 1.4; opacity: .45; }
+  .app .enlaces .aro.sombra { stroke-width: 12; opacity: .14; }
+  .app .enlaces .aro.ancho { stroke-width: 7; opacity: .28; }
+  .app .enlaces .aro.trazos { stroke-width: 9; stroke-dasharray: 3 11; opacity: .4; }
+  .app .enlaces path.aro.vivo { stroke-width: 3; opacity: .95; }
+  .app .enlaces stop { stop-color: var(--arco); }
+  .app .enlaces stop.centro-luz { stop-opacity: .34; }
+  .app .enlaces stop.centro-reflejo { stop-opacity: .13; }
+  .app .enlaces stop.borde-luz { stop-opacity: 0; }
+
+  /* El aviso: en el centro, sobre la figura, que baja y se reduce hasta la base. Sube desde ella al aparecer. Su pie lo
+     calcula placas.ts. */
+  .app:has(.lugar-aviso.visible) .nucleo { transform: translateY(var(--baja, 0)) scale(.4); }
+  .app:has(.lugar-aviso.visible) .enlaces .mitad { opacity: 0; }
   .app .lugar-aviso {
-    position: absolute; top: 5vh; display: flex; flex-direction: column; justify-content: center; pointer-events: none;
-    transform: translate(var(--salida, 0, 0)) scale(.05); opacity: 0; visibility: hidden;
-    transition: transform .6s cubic-bezier(.2, .6, .3, 1), opacity .3s, visibility .6s;
+    --ancho-aviso: min(1000px, 50vw);
+    position: absolute; top: 3.5vh; left: calc(50% - var(--ancho-aviso) / 2); width: var(--ancho-aviso); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none;
+    transform-origin: 50% 100%; transform: translateY(var(--salida, 0)) scale(.05); opacity: 0; visibility: hidden;
+    transition: transform .55s cubic-bezier(.2, .6, .3, 1), opacity .3s, visibility .55s;
   }
   .app .lugar-aviso.visible { transform: none; opacity: 1; visibility: visible; }
-  .app #aviso { pointer-events: auto; }
-  .app .cambio pre { font-size: .82em; }
-  /* Con el aviso estrecho, las líneas largas se ajustan en vez de quedar fuera por un lado. */
-  .app .cambio pre span { width: auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .app #aviso { --fondo-placa: 46px; transform: rotateX(6deg); transform-origin: 50% 100%; pointer-events: auto; }
+  .app #aviso .dentro { padding: 1.5em 2em 1.4em; }
+  .app #aviso .forma.trasera path.borde { stroke-width: 3; opacity: .65; }
+  .app .cambio pre { font-size: .9em; }
   .app .ficha .tipo { font-size: .85em; }
-
-  /* Para hacerle sitio: la columna izquierda se va a la orilla y pierde el escalonado, y su mitad del arco se apaga. */
-  .app:has(.lugar-aviso.visible) .lado { transform: translateX(calc(var(--orilla) - var(--margen))) scale(var(--encoger)); }
-  .app:has(.lugar-aviso.visible) .lado .pieza:not([data-placa=piezas]) { transform: translateX(calc(-1 * var(--escalon))); }
-  .app:has(.lugar-aviso.visible) .enlaces .izquierda { opacity: 0; }
 
   .arrastrando .app .archivos { --tono: #d4f2ff; }
   .arrastrando .app .archivos .fondo { fill: #1c4a68; }
 }
 
 @media (min-width: 1081px) and (max-width: 2200px) {
-  .app { --ancho: clamp(220px, 17.5vw, 400px); --escalon: 2.6vw; --encoger: .9; }
+  .app { --ancho: clamp(220px, 17.5vw, 400px); --escalon: 2.4vw; --margen: 1.8vw; --fondo-placa: 28px; --flota: 8px; --flota-titulo: 16px; }
   .app .lado, .app .charla { top: 5vh; height: 90vh; gap: 1.6em; }
   .app .dentro { padding: .8em 1.15em 1em; }
   .app .modos { gap: 4px; }
 }
 
-/* En las columnas más estrechas, el detalle de cada comprobación va debajo de su nombre. */
+/* En las columnas más estrechas, el detalle de cada comprobación va debajo de su nombre, y las líneas largas del cambio se
+   ajustan en vez de quedar fuera por un lado. */
 @media (min-width: 1081px) and (max-width: 1500px) {
+  .app .cambio pre span { width: auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .app .dentro { padding-inline: .9em; }
   .app .piezas li { display: block; }
   .app .modos span { font-size: .88em; }
