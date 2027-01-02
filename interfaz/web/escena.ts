@@ -5,7 +5,7 @@
 import { Anillo, COMUN, PANTALLA, PUNTO_F, type Situacion } from "./anillo.ts";
 
 const MOTAS = 260;
-const LEJANIA = .95; // solo encoge la figura: la base, el arco y los apartados no cambian, y parecen más cerca
+const LEJANIA = .9; // solo encoge la figura: la base, el arco y los apartados no cambian, y parecen más cerca
 const POLVO_V = COMUN + `
 uniform float px; out vec4 col;
 float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
