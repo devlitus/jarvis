@@ -2,6 +2,7 @@ import type { Estado } from "./anillo.ts";
 import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animarCapsulas, mostrarSandbox } from "./capsula.ts";
+import { eventoEditor, PAGINA, reconectado } from "./editor.ts";
 import { animar, escena } from "./escena.ts";
 import { alCallarse, alCambiarEscenario, animarEscenario, hayPrograma, olvidarEspera, pausarAudio, ponerEscenario, resaltarExplorador, sinHuesped, sonarAudio } from "./escenario.ts";
 import { mostrarExplorador, refrescar as refrescarExplorador, seguir as seguirExplorador } from "./explorador.ts";
@@ -267,7 +268,7 @@ function alResponder(e: { bien: boolean; texto: string }) {
   }, ESPERA_VOZ_MS);
 }
 
-const eventos = new EventSource("/eventos");
+const eventos = new EventSource(`/eventos?pagina=${PAGINA}`);
 eventos.onmessage = m => {
   const e = JSON.parse(m.data);
   if (e.tipo === "inicio") {
@@ -282,6 +283,7 @@ eventos.onmessage = m => {
     mostrarCarpeta(e.carpeta);
     permisos.splice(0, Infinity, ...e.permisos);
     ponerEscenario(e.escenario ?? {});
+    reconectado();
     if (permisos.length) { esperando = true; mostrarPermiso(); }
     else if (escena.estado === "permiso") poner("reposo");
     publicar();
@@ -292,6 +294,7 @@ eventos.onmessage = m => {
   if (e.tipo === "sandbox") mostrarSandbox(e.usos);
   if (e.tipo === "explorador") { seguirExplorador(e); if (e.resalta) resaltarExplorador(); }
   if (e.tipo === "escenario") ponerEscenario(e);
+  if (e.tipo === "editor") eventoEditor(e);
   if (e.tipo === "sonar") sonarAudio(e, esperando || escena.estado !== "reposo");
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
@@ -603,6 +606,8 @@ $("carpetas").onchange = async () => {
 };
 
 addEventListener("keydown", e => {
+  // Con el foco en el editor, el espaciador escribe, y Esc es suyo si lo usa (cerrar la búsqueda): nunca rechaza un permiso.
+  if ((e.target as HTMLElement).closest("#editor")) { if (e.key === "Escape" && !e.defaultPrevented && !permisos.length) callar(); return; }
   // Con un programa en el marco, aquí no se decide sobre nada pendiente: eso es del panel o de la voz.
   if (e.key === "Escape") { if (!permisos.length) callar(); else if (hayPrograma()) callarVoz(); else decidir(false); return; }
   const destino = e.target as HTMLElement;
@@ -618,7 +623,7 @@ addEventListener("blur", () => { if (!grabacion?.global) soltar(); });
 $("texto").oninput = () => { if (porRevisar) publicar(); };
 alCambiarEscenario(publicar);
 // Tras un clic, los controles sueltan el foco para que el espaciador vuelva a servir para hablar.
-addEventListener("click", e => { if (e.detail) (e.target as HTMLElement).closest<HTMLElement>("button, .interruptor input")?.blur(); });
+addEventListener("click", e => { if (e.detail && !(e.target as HTMLElement).closest(".cm-editor")) (e.target as HTMLElement).closest<HTMLElement>("button, .interruptor input")?.blur(); });
 $("escribir").onsubmit = async e => {
   e.preventDefault();
   const texto = $<HTMLInputElement>("texto").value.trim();

@@ -18,8 +18,9 @@
  *                   del explorador puede tardar minutos. Lo que haga con él llega a la página como evento «explorador»
  * POST /mcp/sandbox ejecución en un contenedor desechable, para Claude (sandbox.ts)
  * POST /sesion      abre el inicio de sesión de Claude, si falta en la cuenta activa (cuentas.ts)
- * GET  /escenario/<id>  la imagen o el audio que están abiertos en la interfaz ampliada (escenario.ts)
- * POST /escenario   {"accion": "hueco"|"cerrar"|"perdido", ...}: dónde ha quedado el marco y qué se ha cerrado en él
+ * GET  /escenario/<id>  la imagen, el audio o el documento que están abiertos en la interfaz ampliada (escenario.ts)
+ * POST /escenario   {"accion": "hueco"|"cerrar"|"perdido", ...}: dónde ha quedado el marco y qué se ha cerrado en él;
+ *                   con "sucio"|"guardar"|"conservar", lo del editor (editor.ts)
  * POST /explorador/{listar,abrir,adjuntar,carpeta,renombrar,copiar,mover,borrar}  el explorador de la carpeta de trabajo
  *                   (explorador.ts): {"raiz": "...", "ruta": "..."}, con rutas relativas a ella
  * POST /explorador/{papelera,restaurar,vaciar}  lo borrado desde él: verlo, devolverlo a su sitio o eliminarlo para siempre
@@ -43,6 +44,7 @@ import { Adjuntos, MAXIMO_BYTES, Rechazo } from "./adjuntos.ts";
 import { AGENTES, INDICACIONES_AGENTES, INDICACIONES_AGENTES_ZONA, MAXIMO_AGENTES, revisar } from "./agentes.ts";
 import { Carpetas, DATOS, elegirCarpeta, esAmplia } from "./carpetas.ts";
 import * as cuentas from "./cuentas.ts";
+import { MAXIMO_PETICION } from "./editor.ts";
 import * as escritorio from "./escritorio.ts";
 import * as explorador from "./explorador.ts";
 import { avisoLimite } from "./limite.ts";
@@ -99,6 +101,7 @@ Use su parámetro preparacion solo para instalar dependencias, porque se consult
 En la pantalla del usuario solo se ve su figura, en el centro. Los programas que le pida abrir se colocan alrededor con las herramientas de «escritorio»:
 - abrir: abre un programa del menú Inicio, una carpeta o un documento y lo coloca, el primero a la derecha y el siguiente a la izquierda. Úsela en vez de PowerShell.
 - Con la interfaz ampliada abierta, lo que abra aparece dentro de ella, no a los lados. cerrar cierra lo que usted haya abierto.
+- El texto y el código van al editor de la interfaz; con: "programa" solo si piden su programa. Con cambios sin guardar, el marco no se cambia: pida al usuario que guarde o descarte.
 - audio: reproduce o pausa el audio abierto. abrir lo deja en pausa; reprodúzcalo solo cuando el usuario lo pida.
 - Si abrir no admite algo, ábralo con PowerShell, busque su ventana con ventanas y llévela a su sitio con colocar.
 - proyecto: cambia la carpeta de trabajo cuando el usuario quiera pasar a otro proyecto; anote antes lo pendiente y despídase en una frase, porque el cambio ocurre al acabar. Para una tarea suelta en otra carpeta no hace falta.
@@ -125,6 +128,7 @@ const piezas: Record<Pieza,{ situacion: Situacion; detalle: string }> = {
 
 /* ---------- Eventos hacia la página ---------- */
 const paginas = new Set<ServerResponse>();
+const idPagina = new WeakMap<ServerResponse, string>(); // la que el editor dice tener al avisar de cambios sin guardar
 function emitir(evento: object) {
   for (const p of paginas) p.write(`data: ${JSON.stringify(evento)}\n\n`);
 }
@@ -186,7 +190,7 @@ function transcribir(audio: Buffer) {
 
 /* ---------- Permisos ---------- */
 // Deciden qué se consulta y qué cuenta como un «sí»: cambiarlos se consulta siempre, salvo tras un «sí a todo», que no vale para zona.json.
-const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "escenario.ts", "web/escenario.ts", "explorador.ts", "carpetas.ts","proyectos.ts", "sandbox.ts", "sandbox-tar.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/explorador.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts", "web/placas.ts", "web/ficha.ts"].map(a => join(AQUI, a));
+const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "escenario.ts", "web/escenario.ts", "editor.ts", "web/editor.ts", "web/codemirror.js", "explorador.ts", "carpetas.ts","proyectos.ts", "sandbox.ts", "sandbox-tar.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/explorador.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts", "web/placas.ts", "web/ficha.ts"].map(a => join(AQUI, a));
 function protegido(ruta: string) {
   const reales = [ruta, sinAdornos(ruta)].map(cuentas.rutaReal);
   return esArchivoZona(ruta) || PROTEGIDOS.some(a => reales.some(r => relative(cuentas.rutaReal(a), r) === ""));
@@ -615,7 +619,9 @@ function enviarAClaude(texto: string) {
  */
 function abrirCarpeta(ruta: string, nueva = false) {
   if (turnos.length || permisos.size || tareas || resumiendo) throw new Rechazo("Espere a que terminen la respuesta y los encargos para cambiar de carpeta");
+  escritorio.escenario.exigirLibre();
   carpetas.abrir(ruta);
+  escritorio.escenario.quitar("editor"); // lo abierto era de la carpeta anterior
   cerrarClaude();
   todoPermitido = false; // el «sí a todo» no pasa de una carpeta a otra
   conversacionNueva();
@@ -702,6 +708,7 @@ let cerrado: Promise<unknown> = Promise.resolve(); // el último proceso de Clau
 
 /** Lo que se abre desde el explorador: dentro de la interfaz ampliada o, si está cerrada, en Windows. */
 const abrirArchivo: explorador.Abridor = async ruta => await escritorio.abrirDelExplorador(ruta) ?? explorador.lanzar(ruta);
+abrirArchivo.editar = escritorio.editarDelExplorador;
 /** La herramienta «explorador» actúa sobre la carpeta de trabajo, y el panel de la página la sigue. */
 escritorio.alUsarExplorador(entrada => explorador.manejar(entrada, carpetas.actual, vista => emitir({ tipo: "explorador", ...vista }), undefined, undefined, abrirArchivo));
 /** «abrir» una carpeta de la de trabajo, con la interfaz ampliada, la enseña en su explorador. */
@@ -713,6 +720,10 @@ escritorio.alAbrirCarpeta(async ruta => {
 });
 escritorio.escenario.alCambiar = () => emitir({ tipo: "escenario", ...escritorio.escenario.estado() });
 escritorio.escenario.alSonar = orden => emitir({ tipo: "sonar", ...orden });
+escritorio.escenario.alEditar = aviso => emitir({ tipo: "editor", ...aviso });
+escritorio.escenario.carpeta = () => carpetas.actual;
+// Una página recargada ya no está, y sus cambios tampoco. Sin ninguna conectada, no se sabe: se dan por vivos.
+escritorio.escenario.vigente = pagina => !paginas.size || [...paginas].some(p => idPagina.get(p) === pagina);
 /** La herramienta «proyecto» solo lo anota: así Claude puede despedirse antes de que se cierre su proceso. */
 escritorio.alCambiarProyecto((ruta, nueva) => {
   if (!autorizadas.delete(ruta)) throw new escritorio.Aviso("Ese cambio de proyecto no está autorizado.");
@@ -722,6 +733,7 @@ escritorio.alCambiarProyecto((ruta, nueva) => {
     proyectoPendiente = undefined; // si había pedido ir a otro, se queda
     return "Ya está en ese proyecto.";
   }
+  escritorio.escenario.exigirLibre();
   proyectoPendiente = { ruta, nueva };
   return "Cambiará al acabar esta respuesta. Despídase en una frase; no diga que ya ha cambiado.";
 });
@@ -739,7 +751,8 @@ async function aplicarProyecto() {
     if (enTurno || permisos.size || enMarcha) throw new Error("hay permisos o tareas en marcha");
     retomada = abrirCarpeta(ruta, nueva);
   } catch (e) {
-    return anularProyecto(e instanceof Rechazo ? "hay permisos o tareas en marcha" : (e as Error).message);
+    // Puede haberse escrito en el editor mientras tanto.
+    return anularProyecto(e instanceof Rechazo ? escritorio.escenario.pendiente() ?? "hay permisos o tareas en marcha" : (e as Error).message);
   }
   proyectoPendiente = relojProyecto = undefined;
   await cerrado; // los mensajes que lleguen ahora esperan lo mismo, y van detrás
@@ -980,6 +993,8 @@ const WEB: Record<string, [string, string]> = {
   "/escena.ts": ["escena.ts", "text/javascript"],
   "/hologramas.ts": ["hologramas.ts", "text/javascript"],
   "/escenario.ts": ["escenario.ts", "text/javascript"],
+  "/editor.ts": ["editor.ts", "text/javascript"],
+  "/codemirror.js": ["codemirror.js", "text/javascript"],
   "/haz-programa.ts": ["haz-programa.ts", "text/javascript"],
   "/capsula.ts": ["capsula.ts", "text/javascript"],
   "/microfono.ts": ["microfono.ts", "text/javascript"],
@@ -1045,6 +1060,7 @@ const servidor = createServer(async (req, res) => {
     if (req.method === "GET" && ruta === "/eventos") {
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" });
       paginas.add(res);
+      idPagina.set(res, new URL(req.url!, DIRECCION).searchParams.get("pagina") ?? "");
       req.on("close", () => paginas.delete(res));
       return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, lista: encargos, usos: sandbox.usos, sesion: estadoSesion(), carpeta: carpetas.estado(), escenario: escritorio.escenario.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
     }
@@ -1071,8 +1087,10 @@ const servidor = createServer(async (req, res) => {
       return responder(res, 200, adjuntos.guardar(decodeURIComponent(String(req.headers["x-nombre"] ?? "")), await cuerpo(req, MAXIMO_BYTES)));
     }
     if (ruta.startsWith("/explorador/")) // con muchos elementos seleccionados, la petición es larga
-      return responder(res, 200, await explorador.atender(ruta.slice(12), JSON.parse((await cuerpo(req, 2_000_000)).toString()), carpetas.actual, adjuntos, undefined, ruta => escritorio.enTurno(() => abrirArchivo(ruta))));
-    const datos = JSON.parse((await cuerpo(req, 100_000)).toString() || "{}");
+      return responder(res, 200, await explorador.atender(ruta.slice(12), JSON.parse((await cuerpo(req, 2_000_000)).toString()), carpetas.actual, adjuntos, undefined, Object.assign(
+        (ruta: string) => escritorio.enTurno(() => abrirArchivo(ruta)), { editar: (ruta: string) => escritorio.enTurno(() => escritorio.editarDelExplorador(ruta)) })));
+    // Lo de «/escenario» puede traer un documento entero.
+    const datos = JSON.parse((await cuerpo(req, ruta === "/escenario" ? MAXIMO_PETICION : 100_000)).toString() || "{}");
     if (ruta === "/mensaje") {
       const texto = String(datos.texto ?? "").trim();
       const ids = Array.isArray(datos.adjuntos) ? datos.adjuntos.map(String) : [];
@@ -1091,7 +1109,7 @@ const servidor = createServer(async (req, res) => {
       return responder(res, 202, { ok: true });
     }
     if (ruta === "/sesion") { iniciarSesion(); return responder(res, 202, { ok: true }); }
-    if (ruta === "/escenario") { await escritorio.escenario.atender(datos); return responder(res, 200, { ok: true }); }
+    if (ruta === "/escenario") return responder(res, 200, await escritorio.escenario.atender(datos) ?? { ok: true });
     if (ruta === "/quitar") {
       const hecho = adjuntos.quitar(String(datos.id));
       return responder(res, hecho ? 200 : 409, hecho ? { ok: true } : { error: "Ese archivo ya no está pendiente" });
@@ -1107,6 +1125,7 @@ const servidor = createServer(async (req, res) => {
       return responder(res, 200, { ok: true });
     }
     if (ruta === "/carpeta") {
+      escritorio.escenario.exigirLibre(); // antes de abrir el selector
       const elegida = datos.ruta ? String(datos.ruta) : await elegirCarpeta(carpetas.actual);
       if (elegida && proyectoPendiente) throw new Rechazo("Hay un cambio de proyecto en curso: espere a que termine");
       if (elegida) abrirCarpeta(elegida);

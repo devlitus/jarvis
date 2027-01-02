@@ -1,16 +1,17 @@
 /**
- * Lo que se abre dentro de la interfaz ampliada (escenario.ts, en el servidor): el marco central, con un programa o una
- * imagen, y el reproductor de audio. La figura se aparta a la derecha del marco y proyecta hacia él un haz.
+ * Lo que se abre dentro de la interfaz ampliada (escenario.ts, en el servidor): el marco central, con un programa, una
+ * imagen o el editor (editor.ts), y el reproductor de audio. La figura se aparta a la derecha del marco y proyecta hacia él un haz.
  *
  * El programa es una ventana de verdad, que la aplicación de escritorio pone encima del hueco: aquí solo se dibuja el marco y
  * se comunica dónde ha quedado, en píxeles de la pantalla. Lo que la página pintara ahí quedaría tapado.
  */
+import { alSoltarEditor, pedirCierre, ponerEditor } from "./editor.ts";
 import { LEJANIA } from "./escena.ts";
 import { crearHaz } from "./haz-programa.ts";
 import { recolocarPapelera } from "./papelera.ts";
 import { alTrazar, enmarcarAparte } from "./placas.ts";
 
-type Central = { clave: string; nombre: string } & ({ clase: "programa"; ventana: string } | { clase: "imagen"; url: string });
+type Central = { clave: string; nombre: string } & ({ clase: "programa"; ventana: string } | { clase: "imagen"; url: string } | { clase: "editor" });
 type Audio = { clave: string; nombre: string; url: string };
 
 const ASENTADO_MS = 600; // lo que tarda el marco en llegar a su sitio, con margen
@@ -114,8 +115,10 @@ function aplicar() {
   if (central) {
     $("#marco-nombre").textContent = central.nombre;
     $("#marco-nombre").title = central.nombre;
-    $("#cerrar-imagen").hidden = central.clase !== "imagen";
+    $("#cerrar-imagen").hidden = central.clase === "programa";
+    $("#cerrar-imagen").ariaLabel = central.clase === "editor" ? "Cerrar el editor" : "Cerrar la imagen";
     imagen.hidden = central.clase !== "imagen";
+    marco.classList.toggle("editor", central.clase === "editor"); // al cerrar se queda, mientras el marco se apaga
   }
   disponer();
   recolocarPapelera();
@@ -178,17 +181,22 @@ onda.onclick = e => {
 };
 
 /* ---------- Lo que dice el servidor ---------- */
+let ultimo: { central?: Central; audio?: Audio } = {};
+alSoltarEditor(() => ponerEscenario(ultimo));
 export function ponerEscenario(e: { central?: Central; audio?: Audio }) {
+  ultimo = e;
   const nuevo = e.audio?.clave !== audio?.clave;
-  if (e.central?.clave !== central?.clave) {
+  // Un editor con cambios sin guardar se queda, diga lo que diga el servidor.
+  const pedido = ponerEditor(e.central?.clase === "editor" ? e.central : undefined) ? central : e.central;
+  if (pedido?.clave !== central?.clave) {
     enviado = "";
     clearTimeout(reloj);
-    if (e.central?.clase === "imagen") {
-      imagen.src = e.central.url;
-      imagen.alt = e.central.nombre;
+    if (pedido?.clase === "imagen") {
+      imagen.src = pedido.url;
+      imagen.alt = pedido.nombre;
     } else imagen.removeAttribute("src"); // oculta, no hace falta en memoria
   }
-  central = e.central;
+  central = pedido;
   audio = e.audio;
   if (nuevo) enEspera = false;
   if (nuevo && audio) {
@@ -226,7 +234,7 @@ export function animarEscenario(si: boolean) {
   disponer();
 }
 
-$("#cerrar-imagen").onclick = () => pedir({ accion: "cerrar", que: "imagen", clave: central?.clave });
+$("#cerrar-imagen").onclick = () => central?.clase === "editor" ? pedirCierre() : pedir({ accion: "cerrar", que: "imagen", clave: central?.clave });
 $("#cerrar-audio").onclick = () => pedir({ accion: "cerrar", que: "audio", clave: audio?.clave });
 imagen.onload = disponer; // el marco toma su proporción
 alTrazar(disponer);

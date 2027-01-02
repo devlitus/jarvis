@@ -488,6 +488,74 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app .hueco img[hidden] { display: none; }
 .app .lugar-aviso { z-index: 5; } /* por encima del marco y del reproductor */
 
+/* El editor (editor.ts), dentro del hueco del marco. Sin caja ni bordes: el marco es el de la interfaz. */
+.app .marco.editor .hueco { background: transparent; display: flex; flex-direction: column; }
+.app .marco:not(.editor) :is(#editor, .sin-guardar) { display: none; }
+.app #editor { flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: clamp(14px, calc(7px + .3vw), 17px); }
+.app #editor-lienzo { flex: 1; min-height: 0; }
+.app .marco.editor h2 { flex: 0 1 auto; }
+.app .marco .sin-guardar { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--aviso); box-shadow: 0 0 9px var(--aviso); }
+.app .marco .sin-guardar[hidden] { display: none; }
+.app .marco.editor button.cerrar { margin-left: auto; }
+
+.app .marco .cm-editor { height: 100%; color: var(--texto); background: transparent; outline: 0; }
+.app .marco .cm-editor .cm-scroller { font: 1em/1.6 "Cascadia Code", "Cascadia Mono", Consolas, monospace; scrollbar-width: thin; scrollbar-color: rgba(143, 220, 255, .38) transparent; }
+.app .marco .cm-editor .cm-content { padding: 6px 0 40px; caret-color: var(--luz); animation: editor-aparece .45s ease-out; }
+.app .marco .cm-editor .cm-content:focus-visible { outline: 0; }
+.app .marco .cm-editor .cm-line { padding: 0 12px; }
+@keyframes editor-aparece { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } }
+
+/* Números tenues, pero legibles, separados por una línea de luz */
+.app .marco .cm-editor .cm-gutters { background: transparent; color: #7194ac; border: 0; border-right: 1px solid rgba(134, 214, 255, .14); margin-right: 4px; }
+.app .marco .cm-editor.desplazado .cm-gutters { background: #04131f; }
+.app .marco .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: 3.4em; padding: 0 10px 0 6px; }
+.app .marco .cm-editor .cm-activeLine { background: linear-gradient(90deg, rgba(143, 220, 255, .11), rgba(143, 220, 255, .05) 70%, transparent); }
+.app .marco .cm-editor .cm-activeLineGutter { background: rgba(143, 220, 255, .11); color: var(--luz); }
+.app .marco .cm-editor .cm-cursor { border-left: 2px solid var(--luz); filter: drop-shadow(0 0 4px var(--luz)); }
+.app .marco .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: rgba(143, 220, 255, .26); }
+.app .marco .cm-editor .cm-selectionMatch { background: rgba(143, 220, 255, .13); }
+.app .marco .cm-editor .cm-matchingBracket { background: transparent; box-shadow: 0 0 0 1px rgba(143, 220, 255, .55); }
+.app .marco .cm-editor .cm-nonmatchingBracket { background: transparent; box-shadow: 0 0 0 1px var(--aviso); }
+
+/* Prosa: letra de lectura y una columna de ancho cómodo, centrada */
+.app .marco .cm-editor.prosa .cm-scroller { font: 1.12em/1.75 var(--lectura); justify-content: center; }
+.app .marco .cm-editor.prosa .cm-content { flex: 0 1 44em; }
+.app .marco .cm-editor.prosa .cm-gutters { border-right: 0; font-size: .8em; }
+
+/* Búsqueda */
+.app .marco .cm-editor .cm-panels { background: transparent; color: var(--texto); }
+.app .marco .cm-editor .cm-panels-top { border-bottom: 1px solid var(--linea); }
+.app .marco .cm-editor .cm-panel.cm-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 6px 34px 10px 8px; background: rgba(143, 220, 255, .07); box-shadow: inset 2px 0 var(--luz); font: .94em/1.5 var(--lectura); }
+.app .marco .cm-editor .cm-search br { flex-basis: 100%; height: 0; }
+.app .marco .cm-editor .cm-search .cm-textfield { width: min(22em, 40%); margin: 0; padding: 4px 9px; border: 0; border-radius: 0; background: #03101a; color: var(--texto); font: inherit; box-shadow: inset 0 2px 6px #000, 0 0 0 1px var(--linea); }
+.app .marco .cm-editor .cm-search .cm-textfield:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--luz), 0 0 10px rgba(143, 220, 255, .35); }
+.app .marco .cm-editor .cm-search .cm-button, .app #editor-franja button { margin: 0; padding: 3px 12px; border: 0; border-radius: 0; background: linear-gradient(#1d4a66, #0d2a3d); box-shadow: inset 0 1px rgba(255, 255, 255, .3), 0 0 0 1px rgba(134, 214, 255, .3); color: var(--texto); font: inherit; }
+.app .marco .cm-editor .cm-search .cm-button:hover, .app #editor-franja button:hover { filter: brightness(1.18); }
+.app .marco .cm-editor .cm-search label { display: inline-flex; align-items: center; gap: 5px; margin: 0; color: var(--suave); font-size: .92em; }
+.app .marco .cm-editor .cm-search input[type=checkbox] { margin: 0; accent-color: var(--luz); }
+.app .marco .cm-editor .cm-search button[name=close] { position: absolute; top: 6px; right: 8px; padding: 0 4px; border: 0; background: none; color: var(--suave); font-size: 18px; cursor: pointer; }
+.app .marco .cm-editor .cm-searchMatch { background: rgba(255, 189, 92, .2); box-shadow: 0 0 0 1px rgba(255, 189, 92, .55); }
+.app .marco .cm-editor .cm-searchMatch-selected { background: rgba(255, 189, 92, .38); }
+
+/* Franja: lo que hay que decidir sobre el documento */
+.app #editor-franja { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 8px; padding: 8px 10px; background: rgba(255, 189, 92, .13); box-shadow: inset 2px 0 var(--aviso); font: .94em/1.5 var(--lectura); }
+.app #editor-franja[hidden] { display: none; }
+.app #editor-franja p { flex: 1; min-width: 12em; margin: 0; color: var(--aviso); }
+
+/* Pie */
+.app #editor-pie { flex: none; display: flex; align-items: center; gap: 22px; padding: 7px 8px 0; border-top: 1px solid rgba(134, 214, 255, .18); color: var(--suave); font: .86em/1.4 var(--titular); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app #editor-nota { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--aviso); }
+.app #editor-estado { margin-left: auto; display: flex; align-items: center; gap: .5em; }
+.app #editor-estado::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #58f0b4; box-shadow: 0 0 8px #58f0b4; }
+.app #editor-estado.sucio { color: var(--aviso); }
+.app #editor-estado.sucio::before { background: var(--aviso); box-shadow: 0 0 8px var(--aviso); }
+
+/* El cristal del marco se vuelve azul noche denso, sin rectángulo dentro, con trama tenue */
+.app .marco.editor .forma path.fondo { fill: #020d18 !important; opacity: .93; }
+.app .marco.editor .forma path.cuadricula { opacity: 0; }
+.app .marco.editor .hueco::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 3px, rgba(143, 220, 255, .04) 3px 4px); -webkit-mask: radial-gradient(closest-side, #000 55%, transparent); mask: radial-gradient(closest-side, #000 55%, transparent); }
+@media (prefers-reduced-motion: reduce) { .app .marco .cm-editor .cm-content { animation: none; } }
+
 .app .reproductor .dentro { flex-direction: row; align-items: center; gap: 14px; padding: 16px 18px 14px 24px; }
 .app #tocar { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--luz); background: linear-gradient(#1d4a66, #0d2a3d); display: grid; place-items: center; }
 .app #tocar::before { content: ""; width: 0; height: 0; margin-left: 4px; border-block: 8px solid transparent; border-left: 13px solid var(--texto); }

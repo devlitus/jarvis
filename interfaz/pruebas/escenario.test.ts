@@ -10,7 +10,7 @@ import { destinoDe, Escenario, leerHueco, tramoDe } from "../escenario.ts";
 import { carpeta } from "./comun.ts";
 
 const r = carpeta("escenario", {
-  "foto.PNG": "0123456789", "cancion.mp3": "abcdefghij", "dibujo.svg": "<svg/>", "nota.txt": "n", "falsa.png": "", "sub/x.txt": "x",
+  "foto.PNG": "0123456789", "cancion.mp3": "abcdefghij", "dibujo.svg": "<svg/>", "nota.txt": "n", "falsa.png": "", "sub/x.txt": "x", "doc.pdf": "p",
 });
 const HUECO = { x: 900, y: 200, ancho: 1000, alto: 700 };
 
@@ -18,7 +18,7 @@ test("qué va a cada sitio", () => {
   assert.equal(destinoDe(undefined), "marco"); // un programa
   for (const n of ["a.png", "a.JPG", "a.jpeg", "a.gif", "a.webp", "a.bmp"]) assert.equal(destinoDe(n), "imagen", n);
   for (const n of ["a.mp3", "a.wav", "a.flac", "a.ogg", "a.M4A"]) assert.equal(destinoDe(n), "audio", n);
-  for (const n of ["a.svg", "a.pdf", "a.mp4", "a.txt", "a", "a.constructor"]) assert.equal(destinoDe(n), "marco", n);
+  for (const n of ["a.pdf", "a.mp4", "a", "a.constructor"]) assert.equal(destinoDe(n), "marco", n);
   assert.equal(destinoDe("C:\\p\\a.png", true, true), "explorador"); // una carpeta, aunque se llame así
   assert.equal(destinoDe("C:\\fuera", true, false), "marco");
 });
@@ -180,7 +180,7 @@ describe("herramientas", () => {
   });
   test("un documento va al marco, y solo se cierra lo que ha abierto Jarvis", async () => {
     assert.match(await usar("cerrar", { ventana: "11-22" }), /Solo cierro lo que he abierto/);
-    assert.match(await usar("abrir", { que: join(r, "nota.txt") }), /marco central/);
+    assert.match(await usar("abrir", { que: join(r, "doc.pdf") }), /marco central/);
     assert.deepEqual(relevos, [["--huesped", "11-22", "900", "200", "1000", "700"]]);
     assert.match(await usar("colocar", { lado: "izquierda" }), /va en el marco/);
     assert.match(await usar("ventanas", {}), /"colocada_por_jarvis":"marco"/);
@@ -194,30 +194,30 @@ describe("herramientas", () => {
   });
   test("lo que no se puede mover o sobresale se cuenta tal cual", async () => {
     respuestas.abrir = { ventana: { ...VENTANA, id: "3-4", administrador: true } };
-    assert.match(await usar("abrir", { que: join(r, "nota.txt") }), /administrador/);
+    assert.match(await usar("abrir", { que: join(r, "doc.pdf") }), /administrador/);
     assert.deepEqual([relevos, compartido.ventana], [[], undefined]);
     respuestas.abrir = { ventana: VENTANA };
     respuestas.encajar = { sobresale: true };
-    assert.match(await usar("abrir", { que: join(r, "nota.txt") }), /sobresale/);
+    assert.match(await usar("abrir", { que: join(r, "doc.pdf") }), /sobresale/);
     compartido.perdido("11-22");
   });
   test("lo del explorador va dentro, también una ventana que ya tuviera el usuario; cerrada la ampliada, no abre nada", async () => {
     assert.deepEqual(await abrirDelExplorador(join(r, "foto.PNG")), {});
     assert.equal(compartido.imagen, "foto.PNG");
     respuestas.abrir = { existente: { ...VENTANA, id: "5-6" } };
-    assert.deepEqual([await abrirDelExplorador(join(r, "nota.txt")), compartido.ventana], [{}, "5-6"]);
-    assert.deepEqual(ordenes.find(o => o.orden === "abrir"), { orden: "abrir", destino: join(r, "nota.txt"), nombre: "nota" });
+    assert.deepEqual([await abrirDelExplorador(join(r, "doc.pdf")), compartido.ventana], [{}, "5-6"]);
+    assert.deepEqual(ordenes.find(o => o.orden === "abrir"), { orden: "abrir", destino: join(r, "doc.pdf"), nombre: "doc" });
     assert.match(await usar("cerrar", {}), /Solo cierro lo que he abierto/); // sigue siendo del usuario
     compartido.perdido("5-6");
     respuestas.abrir = { ventana: { ...VENTANA, id: "7-8", administrador: true } };
-    assert.match((await abrirDelExplorador(join(r, "nota.txt")))!.aviso!, /fuera de la interfaz: .*administrador/);
+    assert.match((await abrirDelExplorador(join(r, "doc.pdf")))!.aviso!, /fuera de la interfaz: .*administrador/);
     respuestas.abrir = { sin_ventana: true };
-    assert.match((await abrirDelExplorador(join(r, "nota.txt")))!.aviso!, /ninguna ventana/);
+    assert.match((await abrirDelExplorador(join(r, "doc.pdf")))!.aviso!, /ninguna ventana/);
     respuestas.abrir = { error: "no hay programa" };
-    await assert.rejects(abrirDelExplorador(join(r, "nota.txt")), Rechazo);
+    await assert.rejects(abrirDelExplorador(join(r, "doc.pdf")), Rechazo);
     respuestas.consulta = { ampliada: false };
     ordenes.length = 0;
-    assert.deepEqual([await abrirDelExplorador(join(r, "nota.txt")), ordenes], [undefined, [{ orden: "consulta" }]]);
+    assert.deepEqual([await abrirDelExplorador(join(r, "doc.pdf")), ordenes], [undefined, [{ orden: "consulta" }]]);
   });
   test("cerrada la ampliada, o con una aplicación anterior, todo sigue como antes", async () => {
     for (const consulta of [{ ampliada: false }, { error: "orden desconocida" }]) {

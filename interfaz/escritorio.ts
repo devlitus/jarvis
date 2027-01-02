@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { basename, extname, isAbsolute, join } from "node:path";
 import { Rechazo } from "./adjuntos.ts";
+import { esDeEditor } from "./editor.ts";
 import { destinoDe, Escenario, type Colocado, type Hueco } from "./escenario.ts";
 
 const EXE = process.env.JARVIS_EXE;
@@ -97,14 +98,16 @@ export function buscar(pedido: string, lista: Programa[]) {
 // Documentos que se ven o se escuchan. Nada que pueda ejecutarse: programas, guiones, accesos directos, páginas ni documentos con macros.
 export const DOCUMENTOS = /^\.(txt|md|log|csv|json|pdf|png|jpe?g|gif|webp|bmp|docx|xlsx|pptx|mp3|wav|flac|ogg|m4a|mp4|mkv|mov|webm)$/i;
 export class Aviso extends Error {}
-async function resolver(que: string): Promise<{ destino: string; nombre: string; ruta?: string; carpeta?: boolean }> {
+/** «vetado»: puede ejecutar algo, así que solo cabe en el editor. */
+async function resolver(que: string): Promise<{ destino: string; nombre: string; ruta?: string; carpeta?: boolean; vetado?: Aviso }> {
   if (isAbsolute(que)) {
     if (!/^[a-z]:[\\/]/i.test(que)) throw new Aviso("Solo abro carpetas y documentos de este equipo.");
     let datos;
     try { datos = statSync(que); } catch { throw new Aviso("No existe esa ruta."); }
     if (datos.isDirectory()) return { destino: que, nombre: "explorer", ruta: que, carpeta: true };
-    if (!DOCUMENTOS.test(extname(que))) throw new Aviso("Ese tipo de archivo puede ejecutar algo: ábralo con PowerShell y colóquelo después con «colocar».");
-    return { destino: que, nombre: que.split(/[\\/]/).at(-1)!.replace(/\.[^.]+$/, ""), ruta: que };
+    const vetado = DOCUMENTOS.test(extname(que)) ? undefined : new Aviso("Ese tipo de archivo puede ejecutar algo: ábralo con PowerShell y colóquelo después con «colocar».");
+    if (vetado && !esDeEditor(que)) throw vetado;
+    return { destino: que, nombre: que.split(/[\\/]/).at(-1)!.replace(/\.[^.]+$/, ""), ruta: que, vetado };
   }
   const hallados = buscar(que, await menuInicio());
   if (!hallados.length) throw new Aviso(`No hay ningún programa llamado «${que}» en el menú Inicio. Si sabe cómo abrirlo, use PowerShell y colóquelo después con «colocar».`);
@@ -162,10 +165,11 @@ async function alMarco(v: Pick<Ventana, "id" | "titulo" | "administrador">) {
 let mostrarCarpeta: (ruta: string) => Promise<boolean> = async () => false;
 export function alAbrirCarpeta(hacer: typeof mostrarCarpeta) { mostrarCarpeta = hacer; }
 
-/** Imágenes, audio y carpetas del proyecto, que no necesitan otro programa. Sin resultado, va al marco. */
-async function dentro({ ruta, carpeta }: { ruta?: string; carpeta?: boolean }) {
+/** Imágenes, audio, texto y carpetas del proyecto, que no necesitan otro programa. Sin resultado, va al marco. */
+async function dentro({ ruta, carpeta }: { ruta?: string; carpeta?: boolean }, conPrograma = false) {
   const destino = destinoDe(ruta, carpeta, carpeta && await mostrarCarpeta(ruta!));
   if (destino === "marco") return;
+  if (destino === "editor") return !conPrograma && await escenario.ponerEditor(ruta!) ? `«${basename(ruta!)}» está en el editor del marco central.` : undefined;
   if (destino === "explorador") return `El explorador de la interfaz muestra la carpeta «${basename(ruta!)}».`;
   if (destino === "imagen") {
     await escenario.ponerImagen(ruta!);
@@ -175,12 +179,14 @@ async function dentro({ ruta, carpeta }: { ruta?: string; carpeta?: boolean }) {
   return `«${basename(ruta!)}» está en el reproductor de la interfaz, en pausa. Sonará cuando el usuario lo pida, con «audio».`;
 }
 
-async function abrir(que: string, lado: Lado | undefined) {
-  const { ruta, carpeta, ...pedido } = await resolver(que), enInterfaz = await ampliada();
+async function abrir(que: string, lado: Lado | undefined, conPrograma = false) {
+  const { ruta, carpeta, vetado, ...pedido } = await resolver(que), enInterfaz = await ampliada();
   if (enInterfaz) {
-    const hecho = await dentro({ ruta, carpeta });
+    const hecho = await dentro({ ruta, carpeta }, conPrograma);
     if (hecho) return hecho;
   }
+  if (vetado) throw vetado;
+  if (enInterfaz) escenario.exigirLibre(); // antes de lanzar nada que luego no cabría en el marco
   const r = await aplicacion.ordenar({ orden: "abrir", ...pedido });
   if (r.error) throw new Aviso(`No se ha abierto: ${r.error}.`);
   if (r.existente) {
@@ -200,6 +206,7 @@ async function abrir(que: string, lado: Lado | undefined) {
 export async function abrirDelExplorador(ruta: string): Promise<{ aviso?: string } | undefined> {
   if (!await ampliada().catch(() => false)) return;
   if (await dentro({ ruta })) return {};
+  escenario.exigirLibre();
   const r = await aplicacion.ordenar({ orden: "abrir", destino: ruta, nombre: basename(ruta, extname(ruta)) });
   if (r.error) throw new Rechazo(`No se ha abierto: ${r.error}`);
   const v = r.ventana ?? r.existente;
@@ -209,11 +216,18 @@ export async function abrirDelExplorador(ruta: string): Promise<{ aviso?: string
   return error ? { aviso: `«${v.titulo}» se ha quedado fuera de la interfaz: ${error}.` } : {};
 }
 
+/** Para el explorador, que no confirma lo que vaya al editor. Con la ampliada cerrada, no. */
+export async function editarDelExplorador(ruta: string) {
+  return destinoDe(ruta) === "editor" && await ampliada().catch(() => false) && escenario.ponerEditor(ruta);
+}
+
+const SIN_ABRIR = { imagen: "No hay ninguna imagen abierta.", audio: "No hay ningún audio abierto.", editor: "No hay ningún documento en el editor." };
 async function cerrar(que: unknown, ventana: unknown) {
-  const archivo = que === "imagen" || que === "audio" ? que : ventana || que ? undefined : escenario.imagen ? "imagen" : !escenario.ventana && escenario.audio ? "audio" : undefined;
+  const archivo = que === "imagen" || que === "audio" || que === "editor" ? que : ventana || que ? undefined
+    : escenario.imagen ? "imagen" : escenario.editor ? "editor" : !escenario.ventana && escenario.audio ? "audio" : undefined;
   if (archivo) {
     const nombre = escenario[archivo];
-    if (!nombre) throw new Aviso(archivo === "imagen" ? "No hay ninguna imagen abierta." : "No hay ningún audio abierto.");
+    if (!nombre) throw new Aviso(SIN_ABRIR[archivo]);
     escenario.quitar(archivo);
     return `«${nombre}» está cerrado.`;
   }
@@ -243,13 +257,16 @@ const VENTANA = { type: "string", description: "Identificador que da «ventanas�
 type Herramienta = { description: string; inputSchema: object; usar: (e: any) => Promise<string> };
 const HERRAMIENTAS: Record<string, Herramienta> = {
   abrir: {
-    description: "Abre un programa del menú Inicio, una carpeta o un documento. Con la interfaz ampliada abierta aparece dentro: programas y documentos en el marco central, imágenes en su visor, audio en su reproductor y carpetas del proyecto en el explorador. Cerrada, coloca su ventana junto a la figura: el primero a la derecha, el siguiente a la izquierda.",
-    inputSchema: { type: "object", required: ["que"], properties: { que: { type: "string", description: "Nombre del programa en el menú Inicio, en español, o ruta completa de la carpeta o del documento." }, lado: LADO } },
-    usar: async ({ que, lado }) => abrir(String(que ?? "").trim(), ladoDe(lado)),
+    description: "Abre un programa del menú Inicio, una carpeta o un documento. Con la interfaz ampliada abierta aparece dentro: texto y código en su editor, imágenes en su visor, audio en su reproductor, carpetas del proyecto en el explorador y lo demás en el marco central. Cerrada, coloca su ventana junto a la figura: el primero a la derecha, el siguiente a la izquierda.",
+    inputSchema: { type: "object", required: ["que"], properties: {
+      que: { type: "string", description: "Nombre del programa en el menú Inicio, en español, o ruta completa de la carpeta o del documento." }, lado: LADO,
+      con: { type: "string", enum: ["programa"], description: "Solo si el usuario pide abrir el documento con su programa de Windows en vez de en el editor." },
+    } },
+    usar: async ({ que, lado, con }) => abrir(String(que ?? "").trim(), ladoDe(lado), con === "programa"),
   },
   cerrar: {
-    description: "Cierra algo que Jarvis ha abierto: un programa o documento (como con su botón, nunca a la fuerza), la imagen del visor o el audio. Sin datos, lo del marco central y, si no hay nada, el audio. No cierra ventanas que haya abierto el usuario.",
-    inputSchema: { type: "object", properties: { que: { type: "string", enum: ["programa", "imagen", "audio"] }, ventana: VENTANA } },
+    description: "Cierra algo que Jarvis ha abierto: un programa o documento (como con su botón, nunca a la fuerza), la imagen del visor, el editor (si no tiene cambios sin guardar) o el audio. Sin datos, lo del marco central y, si no hay nada, el audio. No cierra ventanas que haya abierto el usuario.",
+    inputSchema: { type: "object", properties: { que: { type: "string", enum: ["programa", "imagen", "editor", "audio"] }, ventana: VENTANA } },
     usar: async ({ que, ventana }) => cerrar(que, ventana),
   },
   audio: {

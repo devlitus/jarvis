@@ -32,7 +32,7 @@ function partesDe(relativa: unknown) {
   if (!partes.every(nombreValido)) throw new Rechazo("Ruta o nombre no válido");
   return partes;
 }
-function dentro(ruta: string, de: string) {
+export function dentro(ruta: string, de: string) {
   const a = ruta.toLowerCase(), b = de.toLowerCase().replace(/\\+$/, "");
   return a === b || a.startsWith(b + sep);
 }
@@ -402,10 +402,14 @@ $inicio.WorkingDirectory = [IO.Path]::GetDirectoryName($env:JARVIS_RUTA)
 $inicio.UseShellExecute = $true
 [void][Diagnostics.Process]::Start($inicio)`;
 export async function lanzar(ruta: string) { await powershell(ABRIR, "", { JARVIS_RUTA: ruta }); }
-/** Cómo se abre un archivo: «lanzar» o, desde el servidor, dentro de la interfaz ampliada. Con aviso, si no ha quedado donde debía. */
-export type Abridor = (ruta: string) => Promise<{ aviso?: string } | void>;
+/**
+ * Cómo se abre un archivo: «lanzar» o, desde el servidor, dentro de la interfaz ampliada. Con aviso, si no ha quedado donde
+ * debía. «editar» lo pone en el editor, que no ejecuta nada, si se puede: entonces no hace falta confirmar ni vetar.
+ */
+export type Abridor = ((ruta: string) => Promise<{ aviso?: string } | void>) & { editar?: (ruta: string) => Promise<boolean> };
 export async function abrir(raiz: string, relativa: unknown, confirmado: boolean, con: Abridor = lanzar): Promise<{ confirmar?: true; aviso?: string }> {
   const { nombre, real } = await archivo(raiz, relativa);
+  if (!confirmado && await con.editar?.(real)) return {};
   if (!confirmado && (EJECUTABLE.test(nombre) || EJECUTABLE.test(real))) return { confirmar: true };
   return { ...await con(real) };
 }
@@ -466,6 +470,12 @@ async function abrirDocumento(raiz: string, ruta: string, seguir: (vista: Vista)
   if (!ruta) return mostrar(raiz, ruta, [], seguir);
   const { ruta: completa, info } = await elemento(raiz, ruta);
   if (info.isDirectory() || info.isSymbolicLink() && await stat(completa).then(s => s.isDirectory(), () => false)) return mostrar(raiz, ruta, [], seguir);
+  const real = con.editar && await archivo(raiz, ruta).then(a => a.real, () => undefined);
+  if (real && await con.editar!(real)) {
+    const final = await comoEsta(raiz, ruta);
+    seguir({ raiz, ruta: padreDe(final), elegidos: [nombreDe(final)] });
+    return `Abierto en el editor: «${nombreDe(final)}».`;
+  }
   const vetado = () => new Rechazo("Ese tipo puede ejecutar algo: que lo abra el usuario con doble clic en el explorador");
   const admitido = (r: string) => DOCUMENTOS.test(extname(r));
   if (!admitido(completa)) throw vetado();
