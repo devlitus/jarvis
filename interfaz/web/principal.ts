@@ -7,6 +7,7 @@ import { mostrarExplorador, refrescar as refrescarExplorador } from "./explorado
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
 import { devolver, listo, nombreDelSistema, preparar, tomar } from "./microfono.ts";
+import { animarPapelera } from "./papelera.ts";
 import { animarPlacas, proyectar } from "./placas.ts";
 import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, type Uso } from "./puente.ts";
 import { interpretar } from "./respuesta.ts";
@@ -550,7 +551,7 @@ function cancelar() {
 }
 // Las llama la aplicación de escritorio (src-tauri/src/main.rs).
 Object.assign(window, {
-  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); animarCapsulas(si); if (si) refrescarExplorador(); },
+  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); animarCapsulas(si); animarPapelera(si); if (si) refrescarExplorador(); },
   tecla(cambio: "pulsada" | "soltada" | "combinada") {
     if (cambio === "pulsada") escuchar(false, true);
     else if (cambio === "soltada") soltar();

@@ -2,13 +2,16 @@
  * Explorador de archivos de la interfaz ampliada: solo ve y cambia lo que hay dentro de la carpeta de trabajo.
  *
  * La página envía rutas relativas, y la raíz que está mostrando. Nada sale de ella, ni por enlaces; nunca se sobrescribe, y
- * borrar es siempre mandar a la papelera de Windows: si algo no cabe en ella o su unidad no la tiene, no se borra.
+ * borrar es siempre mandar a la papelera de Windows: si algo no cabe en ella o su unidad no la tiene, no se borra. Lo que se
+ * borra aquí queda anotado para poder restaurarlo (papelera.ts).
  */
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, sep } from "node:path";
 import { MAXIMO_BYTES, Rechazo, type Adjuntos } from "./adjuntos.ts";
+import * as papelera from "./papelera.ts";
 
 export const MAXIMO_ELEMENTOS = 2000;
 const FUERA = "Lleva fuera de la carpeta de trabajo";
@@ -44,7 +47,7 @@ async function elemento(raiz: string, relativa: unknown) {
   return { ruta, padre, nombre, info: await lstat(ruta) };
 }
 type Elemento = Awaited<ReturnType<typeof elemento>>;
-const existe = (ruta: string) => lstat(ruta, { bigint: true }).catch(e => { if (e.code === "ENOENT") return undefined; throw e; });
+export const existe = (ruta: string) => lstat(ruta, { bigint: true }).catch(e => { if (e.code === "ENOENT") return undefined; throw e; });
 const yaExiste = (nombre: string) => new Rechazo(`Ya existe «${nombre}»: no lo sobrescribo`);
 
 /** El error, dicho en español. */
@@ -149,7 +152,7 @@ function lista(rutas: unknown) {
   if (!Array.isArray(rutas) || !rutas.length || rutas.length > MAXIMO_ELEMENTOS) throw new Rechazo("No hay nada seleccionado, o es demasiado");
   return [...new Set(rutas)] as unknown[];
 }
-async function porElemento(origenes: Elemento[], hacer: (e: Elemento) => Promise<string | void>) {
+export async function porElemento<E extends { nombre: string }>(origenes: E[], hacer: (e: E) => Promise<string | void>) {
   let hechos = 0;
   const errores: string[] = [], avisos: string[] = [];
   for (const origen of origenes) {
@@ -308,15 +311,26 @@ export async function borrarRutas(rutas: string[]): Promise<{ error?: string; de
     return estado === "ok" ? { destino: Buffer.from(dato, "base64").toString("utf8") } : { error: IMPEDIMENTOS[dato] ?? `Windows no ha podido borrarlo (${dato || "sin respuesta"})` };
   });
 }
-export async function borrar(raiz: string, rutas: unknown) {
-  const origenes = await Promise.all(lista(rutas).map(r => elemento(raiz, r)));
-  const resultados = await borrarRutas(origenes.map(o => o.ruta));
+/**
+ * «borrados» son las rutas, como las ha pedido la página, de lo que de verdad se ha ido. «reciclar» se sustituye en las pruebas.
+ */
+export async function borrar(raiz: string, rutas: unknown, registro = papelera.REGISTRO, reciclar = borrarRutas) {
+  const pedidas = lista(rutas);
+  const origenes = await Promise.all(pedidas.map(r => elemento(raiz, r)));
+  const resultados = await reciclar(origenes.map(o => o.ruta));
+  const borrados: string[] = [], anotados: papelera.Borrado[] = [];
   let i = 0;
-  return porElemento(origenes, async ({ ruta }) => {
-    const { error } = resultados[i++];
+  const resultado = await porElemento(origenes, async ({ ruta, nombre, info }) => {
+    const n = i++, { error, destino } = resultados[n];
     if (error) throw new Rechazo(error);
     if (await existe(ruta)) throw new Rechazo("Sigue en su sitio");
+    borrados.push(pedidas[n] as string);
+    const carpeta = info.isDirectory();
+    if (destino) anotados.push({ id: randomUUID(), nombre, original: ruta, destino, carpeta, tamano: carpeta ? null : info.size, fecha: Date.now() });
   });
+  if (anotados.length) try { await papelera.anotar(registro, anotados); }
+  catch { resultado.avisos.push(...anotados.map(a => `«${a.nombre}»: borrado, pero no podré restaurarlo desde aquí`)); }
+  return { ...resultado, borrados };
 }
 
 /* ---------- Abrir y pasar a la conversación ---------- */
@@ -353,7 +367,7 @@ export async function adjuntar(raiz: string, relativa: unknown, adjuntos: Adjunt
 
 /* ---------- Peticiones de la página ---------- */
 /** «actual» es la carpeta de trabajo: si ya no es la que la página está mostrando, no se hace nada. */
-export async function atender(accion: string, datos: any, actual: string, adjuntos: Adjuntos): Promise<object> {
+export async function atender(accion: string, datos: any, actual: string, adjuntos: Adjuntos, registro = papelera.REGISTRO): Promise<object> {
   if (typeof datos.raiz !== "string" || !isAbsolute(datos.raiz) || relative(datos.raiz, actual) !== "") throw new Rechazo("La carpeta de trabajo ha cambiado: no he hecho nada");
   try {
     if (accion === "listar") return await listar(actual, datos.ruta);
@@ -363,7 +377,10 @@ export async function atender(accion: string, datos: any, actual: string, adjunt
     if (accion === "renombrar") return await renombrar(actual, datos.ruta, String(datos.nombre)) ?? {};
     if (accion === "copiar") return await copiar(actual, datos.rutas, datos.destino);
     if (accion === "mover") return await mover(actual, datos.rutas, datos.destino);
-    if (accion === "borrar") return await borrar(actual, datos.rutas);
+    if (accion === "borrar") return await borrar(actual, datos.rutas, registro);
+    // Lo borrado no depende de la carpeta abierta: se ve y se restaura desde cualquiera.
+    if (accion === "papelera") return await papelera.listar(registro);
+    if (accion === "restaurar") return await papelera.restaurar(registro, datos.ids);
   } catch (e) { throw new Rechazo(motivo(e)); }
   throw new Rechazo("Acción desconocida");
 }

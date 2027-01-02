@@ -19,6 +19,7 @@
  * POST /sesion      abre el inicio de sesión de Claude, si falta en la cuenta activa (cuentas.ts)
  * POST /explorador/{listar,abrir,adjuntar,carpeta,renombrar,copiar,mover,borrar}  el explorador de la carpeta de trabajo
  *                   (explorador.ts): {"raiz": "...", "ruta": "..."}, con rutas relativas a ella
+ * POST /explorador/{papelera,restaurar}  lo borrado desde él y devolverlo a su sitio (papelera.ts): {"raiz": "...", "ids": ["..."]}
  * GET  /figura      figura del escritorio; /panel, lo que muestra a su lado; /haz, la luz que los une
  *
  * Instalado, mientras falte algo por descargar (preparacion.ts), la página es otra y solo se atiende esto:
@@ -946,6 +947,7 @@ const WEB: Record<string, [string, string]> = {
   "/ficha.ts": ["ficha.ts", "text/javascript"],
   "/archivos.ts": ["archivos.ts", "text/javascript"],
   "/explorador.ts": ["explorador.ts", "text/javascript"],
+  "/papelera.ts": ["papelera.ts", "text/javascript"],
   "/anillo.ts": ["anillo.ts", "text/javascript"],
   "/escena.ts": ["escena.ts", "text/javascript"],
   "/hologramas.ts": ["hologramas.ts", "text/javascript"],
