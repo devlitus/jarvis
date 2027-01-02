@@ -8,6 +8,8 @@
  *
  * Todo se calcula con las posiciones reales y solo cuando cambia algún tamaño.
  */
+import { LEJANIA } from "./escena.ts";
+
 const FOTOGRAMA_MS = 1000 / 30;
 const ENTRADA_MS = 650; // lo que dura, con margen, la subida del aviso
 const SVG = "http://www.w3.org/2000/svg";
@@ -109,9 +111,9 @@ function sitio(el: HTMLElement) {
   for (let n: HTMLElement | null = el; n && n !== app; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
   return { x, y, w: el.offsetWidth, h: el.offsetHeight };
 }
-/** El centro de la figura en reposo, medio lado del hueco en el que se dibuja y dónde queda la base. */
+/** El centro de la figura en reposo, medio lado del hueco en el que se dibuja, ya alejado, y dónde queda la base. */
 function figura() {
-  const z = sitio(nucleo), medio = Math.min(z.w, z.h) / 2, cy = z.y + z.h / 2;
+  const z = sitio(nucleo), medio = Math.min(z.w, z.h) / 2 * LEJANIA, cy = z.y + z.h / 2;
   return { cx: z.x + z.w / 2, cy, medio, suelo: cy + medio * .92 };
 }
 

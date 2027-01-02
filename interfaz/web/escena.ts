@@ -5,7 +5,9 @@
 import { Anillo, COMUN, PANTALLA, PUNTO_F, type Situacion } from "./anillo.ts";
 
 const MOTAS = 260;
-const LEJANIA = .9; // solo encoge la figura: la base, el arco y los apartados no cambian, y parecen más cerca
+/** Cuánto se aleja el conjunto (figura, base, arco y suelo) hacia el horizonte: 1, en primer término. Los apartados no cambian. */
+export const LEJANIA = .68;
+const TAMANO = .9; // de la figura respecto a su base y su arco
 const POLVO_V = COMUN + `
 uniform float px; out vec4 col;
 float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -82,13 +84,14 @@ function dibujar(ahora: number) {
   const dpr = Math.min(devicePixelRatio || 1, 1.5), W = Math.round(caja.width * dpr), H = Math.round(caja.height * dpr);
   if (!W || !H) return;
   if (lienzo.width !== W || lienzo.height !== H) { lienzo.width = W; lienzo.height = H; }
-  const radio = Math.min(zona.width, zona.height) / 2 * .88 * LEJANIA;
+  const lejania = amplia.matches ? LEJANIA : 1;
+  const radio = Math.min(zona.width, zona.height) / 2 * .88 * TAMANO * lejania;
   const centrar = (x: number, y: number) => [(x - caja.left) / caja.width * 2 - 1, 1 - (y - caja.top) / caja.height * 2];
   const escalar = (r: number) => [r / caja.width * 2, r / caja.height * 2];
   // Las medidas «offset» no cuentan la transformación con la que la figura baja ante un aviso.
   const marco = zonaNucleo.offsetParent!.getBoundingClientRect(), ancho = zonaNucleo.offsetWidth, alto = zonaNucleo.offsetHeight;
   gl!.useProgram(pFinal.p);
-  gl!.uniform4fv(pFinal.u.reposo, [...centrar(marco.left + zonaNucleo.offsetLeft + ancho / 2, marco.top + zonaNucleo.offsetTop + alto / 2), ...escalar(Math.min(ancho, alto) / 2 * .88)]);
+  gl!.uniform4fv(pFinal.u.reposo, [...centrar(marco.left + zonaNucleo.offsetLeft + ancho / 2, marco.top + zonaNucleo.offsetTop + alto / 2), ...escalar(Math.min(ancho, alto) / 2 * .88 * lejania)]);
   gl!.uniform1f(pFinal.u.suelo, amplia.matches ? .92 / .88 : 0); // la altura de la base en placas.ts
   anillo.pintar({
     centro: centrar((zona.left + zona.right) / 2, (zona.top + zona.bottom) / 2),
