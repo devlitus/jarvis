@@ -153,10 +153,15 @@ function consumoDe({ porcentaje, hora }: NonNullable<Uso>) {
   caja.append(nodo("i", "separador"), nodo("span", "titulo", "Ventana de 5 horas"), graduada, nodo("b", "", `${porcentaje}\u00a0%`), nodo("span", "renueva", renueva));
   return caja;
 }
+/** «Predeterminado - Micrófono de los auriculares (2- MOMENTUM 4 Hands-Free) (Bluetooth)» queda en «MOMENTUM 4». */
+function marcaDe(microfono: string) {
+  const nombre = microfono.replace(/^[^(]*? - /, "").replace(/\s*\((?:bluetooth|[\da-f]{4}:[\da-f]{4})\)$/i, "");
+  return (/\((.+)\)$/.exec(nombre)?.[1] ?? nombre).replace(/^\d+- /, "").replace(/\s+(?:hands-?free|manos libres).*$/i, "");
+}
 function pintarPiezas() {
   const mostradas = VISIBLES.filter(k => piezas[k] && (k === "micro" || k === "claude" || piezas[k].situacion === "error"));
   $("franja").replaceChildren(...mostradas.map(k => {
-    const { situacion, detalle } = piezas[k], caja = nodo("p", `dato ${k} ${situacion}`), texto = nodo("span", "detalle", detalle);
+    const { situacion, detalle } = piezas[k], caja = nodo("p", `dato ${k} ${situacion}`), texto = nodo("span", "detalle", k === "micro" && situacion === "lista" ? marcaDe(detalle) : detalle);
     texto.title = `${NOMBRES[k]}: ${detalle}`;
     // El micrófono se reconoce por su detalle: el nombre solo se ve cuando falla.
     caja.append(nodo("b", k === "micro" && situacion !== "error" ? "oculto" : "", NOMBRES[k]), texto);
