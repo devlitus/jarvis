@@ -205,6 +205,8 @@ Con la interfaz ampliada abierta, lo que abre aparece dentro de ella:
 - **Audio** (MP3, WAV, FLAC, OGG y M4A): en un reproductor arriba, en pausa. Suena con su botón o al pedírselo a Jarvis, en cuanto él termina de hablar, y se pausa al empezar a dictar.
 - **Carpetas de la carpeta de trabajo:** en el explorador. Las demás, en el Explorador de Windows, dentro del marco.
 - Mientras haya un programa en el marco, los permisos y avisos salen solo en el panel, sobre él.
+- **Texto y código:** en un editor propio, dentro del marco. Guarda (Ctrl+S) solo lo que está en la carpeta de trabajo y las notas; lo demás es de solo lectura.
+- **Notas:** al pedir una nota o el Bloc de notas se crea un `.txt` en `~/.jarvis/notas`, común a todos los proyectos y distinto de la memoria, y se abre en ese editor. Nunca sobrescribe ni borra. Con la ampliada cerrada, o si pide el programa, se usa el de Windows.
 
 - Solo mueve lo que ha abierto él, salvo que le pida otra cosa. Si el programa ya estaba abierto, lo trae al frente sin moverlo.
 - Las ventanas de programas abiertos como administrador no se pueden mover: Windows no lo permite, y Jarvis lo dice.
@@ -438,6 +440,7 @@ interfaz/
   instalador/         Genera el instalador de Windows
   escritorio.ts       Herramientas para abrir y colocar programas
   escenario.ts        Lo que se abre dentro de la interfaz ampliada
+  notas.ts            Las notas del usuario
   sandbox.ts          Ejecución de código ajeno en un contenedor desechable
   sandbox-tar.ts      Qué archivos entran y salen de él
   pruebas/            Pruebas automáticas

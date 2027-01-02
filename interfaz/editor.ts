@@ -2,13 +2,14 @@
  * El documento abierto en el editor de la interfaz ampliada: qué se admite, cómo se lee y cuándo se escribe.
  *
  * La página (web/editor.ts) recibe el texto con finales «\n» y nunca envía ni recibe rutas. Al guardar se devuelven el BOM y
- * los finales de línea del archivo, y solo se escribe un archivo que ya exista, que siga dentro de la carpeta de trabajo y
- * cuyo contenido sea el que la página tenía, o el que el usuario ha aceptado sobrescribir.
+ * los finales de línea del archivo, y solo se escribe un archivo que ya exista, que siga dentro de la carpeta de trabajo (o
+ * sea una nota) y cuyo contenido sea el que la página tenía, o el que el usuario ha aceptado sobrescribir.
  */
 import { createHash } from "node:crypto";
 import { open, realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { Rechazo } from "./adjuntos.ts";
+import { NOTAS } from "./carpetas.ts";
 
 export const MAXIMO = 2 * 1024 * 1024;
 export const MAXIMO_PETICION = 6 * MAXIMO + 10_000; // en JSON, un carácter puede ocupar seis bytes
@@ -46,6 +47,8 @@ async function estaDentro(real: string, carpeta: string) {
   const { dentro } = await import("./explorador.ts");
   return Boolean(carpeta) && dentro(real, await realpath(carpeta).catch(() => carpeta));
 }
+/** Dónde se puede escribir: la carpeta de trabajo y, solo para .txt y .md, la de las notas. */
+const admitido = async (real: string, carpeta: string) => await estaDentro(real, carpeta) || /\.(txt|md)$/i.test(real) && await estaDentro(real, NOTAS.carpeta);
 
 export type Cambio = { que: "disco"; version: string } | { que: "ausente" | "ilegible" };
 
@@ -69,7 +72,7 @@ export class Documento {
   static async abrir(pedida: string, carpeta: string) {
     const ruta = await realpath(pedida);
     if (!esDeEditor(pedida) || !esDeEditor(ruta)) return;
-    const documento = new Documento(ruta, basename(pedida), !await estaDentro(ruta, carpeta));
+    const documento = new Documento(ruta, basename(pedida), !await admitido(ruta, carpeta));
     documento.#visto = await marca(ruta);
     return await documento.leer() && documento;
   }
@@ -90,12 +93,12 @@ export class Documento {
   }
   /** «base» es la versión sobre la que se ha escrito. Con conflicto no se toca el archivo. */
   async guardar(texto: unknown, base: unknown, carpeta: string): Promise<{ version: string; conflicto?: true }> {
-    if (this.soloLectura) throw new Rechazo("Está fuera de la carpeta de trabajo: es de solo lectura.");
+    if (this.soloLectura) throw new Rechazo("Está fuera de la carpeta de trabajo y no es una nota: es de solo lectura.");
     const formato = typeof base === "string" ? this.#versiones.get(base) : undefined;
     if (typeof texto !== "string" || !formato) throw new Rechazo("Petición no válida");
     const ausente = "El archivo ya no existe: no lo creo. Conservo su texto.";
     const real = await realpath(this.ruta).catch(() => { throw new Rechazo(ausente); });
-    if (real !== this.ruta || !await estaDentro(real, carpeta)) throw new Rechazo("El archivo lleva ahora fuera de la carpeta de trabajo: no lo escribo.");
+    if (real !== this.ruta || !await admitido(real, carpeta)) throw new Rechazo("El archivo lleva ahora fuera de la carpeta de trabajo: no lo escribo.");
     try {
       const archivo = await open(real, "r+"); // nunca crea
       try {

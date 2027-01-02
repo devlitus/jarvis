@@ -8,6 +8,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 /** Ajustes, registros y modelos: lo que es del usuario y no del programa. */
 export const DATOS = process.env.JARVIS_DATOS || join(homedir(), ".jarvis");
+/** Donde van las notas del usuario (notas.ts). Las pruebas la sustituyen. */
+export const NOTAS = { carpeta: join(DATOS, "notas") };
 const ARCHIVO = join(DATOS, "carpetas.json");
 const MAXIMO = 8;
 

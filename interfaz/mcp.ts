@@ -140,6 +140,8 @@ const ACCIONES: Record<Servidor, Record<string, Accion>> = {
     // Solo dentro de la carpeta de trabajo y sin sobrescribir (explorador.ts).
     explorador: { titulo: tituloExplorador, motivo: delExplorador },
     abrir: { titulo: e => `${con("Abrir", corto(e.que))} ${LADOS(e)}`.trim() },
+    // Solo crea, sin sobrescribir, en la carpeta de notas (notas.ts).
+    nota: { titulo: e => e.accion === "listar" ? "Consultar las notas" : con("Crear una nota", corto(e.nombre)) },
     cerrar: consulta("Cerrar algo que ha abierto Jarvis"),
     audio: { titulo: e => e.accion === "pausar" ? "Pausar el audio" : "Reproducir el audio" },
     ventanas: consulta("Consultar las ventanas abiertas"),

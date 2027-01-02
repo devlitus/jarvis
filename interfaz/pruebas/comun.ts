@@ -3,12 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
+import { NOTAS } from "../carpetas.ts";
 import { rutaReal } from "../cuentas.ts";
 import { Sandbox, type Uso } from "../sandbox.ts";
 import { Zona } from "../zona.ts";
 
 export const BASE = rutaReal(mkdtempSync(join(tmpdir(), "jarvis pruebas ñ ")));
 after(() => rmSync(BASE, { recursive: true, force: true }));
+NOTAS.carpeta = join(BASE, "notas"); // ninguna prueba toca las del usuario
 
 /** Crea los archivos en una carpeta nueva y devuelve su ruta. */
 export function carpeta(nombre: string, archivos: Record<string, string | Buffer>) {

@@ -102,6 +102,7 @@ En la pantalla del usuario solo se ve su figura, en el centro. Los programas que
 - abrir: abre un programa del menú Inicio, una carpeta o un documento y lo coloca, el primero a la derecha y el siguiente a la izquierda. Úsela en vez de PowerShell.
 - Con la interfaz ampliada abierta, lo que abra aparece dentro de ella, no a los lados. cerrar cierra lo que usted haya abierto.
 - El texto y el código van al editor de la interfaz; con: "programa" solo si piden su programa. Con cambios sin guardar, el marco no se cambia: pida al usuario que guarde o descarte.
+- nota: crea o lista las notas del usuario; úsela si pide una nota o el bloc de notas. No son su memoria.
 - audio: reproduce o pausa el audio abierto. abrir lo deja en pausa; reprodúzcalo solo cuando el usuario lo pida.
 - Si abrir no admite algo, ábralo con PowerShell, busque su ventana con ventanas y llévela a su sitio con colocar.
 - proyecto: cambia la carpeta de trabajo cuando el usuario quiera pasar a otro proyecto; anote antes lo pendiente y despídase en una frase, porque el cambio ocurre al acabar. Para una tarea suelta en otra carpeta no hace falta.
@@ -190,7 +191,7 @@ function transcribir(audio: Buffer) {
 
 /* ---------- Permisos ---------- */
 // Deciden qué se consulta y qué cuenta como un «sí»: cambiarlos se consulta siempre, salvo tras un «sí a todo», que no vale para zona.json.
-const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "escenario.ts", "web/escenario.ts", "editor.ts", "web/editor.ts", "web/codemirror.js", "explorador.ts", "carpetas.ts","proyectos.ts", "sandbox.ts", "sandbox-tar.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/explorador.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts", "web/placas.ts", "web/ficha.ts"].map(a => join(AQUI, a));
+const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "escenario.ts", "web/escenario.ts", "editor.ts", "web/editor.ts", "web/codemirror.js", "notas.ts", "explorador.ts", "carpetas.ts","proyectos.ts", "sandbox.ts", "sandbox-tar.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/explorador.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts", "web/placas.ts", "web/ficha.ts"].map(a => join(AQUI, a));
 function protegido(ruta: string) {
   const reales = [ruta, sinAdornos(ruta)].map(cuentas.rutaReal);
   return esArchivoZona(ruta) || PROTEGIDOS.some(a => reales.some(r => relative(cuentas.rutaReal(a), r) === ""));
