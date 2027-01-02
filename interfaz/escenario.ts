@@ -54,6 +54,8 @@ type Manos = { encajar: (ventana: string, hueco: Hueco) => Promise<Colocado>; so
 export class Escenario {
   /** La asigna el servidor, para avisar a la página. */
   alCambiar: () => void = () => {};
+  /** La asigna el servidor: pide a la página que reproduzca o pause el audio abierto. */
+  alSonar: (orden: { clave: string; sonar: boolean }) => void = () => {};
   #manos: Manos;
   #central?: Central;
   #audio?: Archivo;
@@ -118,6 +120,12 @@ export class Escenario {
   async ponerAudio(ruta: string) {
     this.#audio = await this.#archivo("audio", ruta);
     this.alCambiar();
+  }
+  /** Reproduce o pausa el audio abierto. Sin ninguno, no hace nada y lo dice. */
+  sonar(sonar: boolean) {
+    if (!this.#audio) return false;
+    this.alSonar({ clave: this.#audio.clave, sonar });
+    return true;
   }
   quitar(que: "imagen" | "audio") {
     if (que === "imagen" && this.#central?.clase === "imagen") this.#poner(undefined);

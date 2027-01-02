@@ -3,7 +3,7 @@ import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animarCapsulas, mostrarSandbox } from "./capsula.ts";
 import { animar, escena } from "./escena.ts";
-import { alCambiarEscenario, animarEscenario, hayPrograma, pausarAudio, ponerEscenario, resaltarExplorador, sinHuesped } from "./escenario.ts";
+import { alCallarse, alCambiarEscenario, animarEscenario, hayPrograma, olvidarEspera, pausarAudio, ponerEscenario, resaltarExplorador, sinHuesped, sonarAudio } from "./escenario.ts";
 import { mostrarExplorador, refrescar as refrescarExplorador, seguir as seguirExplorador } from "./explorador.ts";
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
@@ -23,6 +23,7 @@ function poner(estado: Estado) {
   document.body.classList.add(estado);
   escena.estado = estado;
   escena.nivel = 0;
+  if (estado === "reposo" && !esperando) alCallarse();
   publicar();
 }
 function anotar(clase: "yo" | "jarvis" | "aviso", texto: string) {
@@ -223,6 +224,7 @@ async function enviar(texto: string) {
 /** «conservar»: se calla para atender otra petición, sin cancelar los encargos en marcha. */
 function callar(conservar = false) {
   esperando = false;
+  olvidarEspera();
   clearTimeout(relojVoz);
   if (escena.estado === "hablando" || escena.estado === "pensando") poner("reposo");
   return pedir("/callar", JSON.stringify({ conservar })).catch(() => {});
@@ -290,6 +292,7 @@ eventos.onmessage = m => {
   if (e.tipo === "sandbox") mostrarSandbox(e.usos);
   if (e.tipo === "explorador") { seguirExplorador(e); if (e.resalta) resaltarExplorador(); }
   if (e.tipo === "escenario") ponerEscenario(e);
+  if (e.tipo === "sonar") sonarAudio(e, esperando || escena.estado !== "reposo");
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }

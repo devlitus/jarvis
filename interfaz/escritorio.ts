@@ -168,7 +168,7 @@ async function dentro({ ruta, carpeta }: { ruta?: string; carpeta?: boolean }) {
     return `«${basename(ruta!)}» está en el visor del marco central.`;
   }
   await escenario.ponerAudio(ruta!);
-  return `«${basename(ruta!)}» está en el reproductor de la interfaz y empieza a sonar.`;
+  return `«${basename(ruta!)}» está en el reproductor de la interfaz, en pausa. Sonará cuando el usuario lo pida, con «audio».`;
 }
 
 async function abrir(que: string, lado: Lado | undefined) {
@@ -231,6 +231,15 @@ const HERRAMIENTAS: Record<string, Herramienta> = {
     description: "Cierra algo que Jarvis ha abierto: un programa o documento (como con su botón, nunca a la fuerza), la imagen del visor o el audio. Sin datos, lo del marco central y, si no hay nada, el audio. No cierra ventanas que haya abierto el usuario.",
     inputSchema: { type: "object", properties: { que: { type: "string", enum: ["programa", "imagen", "audio"] }, ventana: VENTANA } },
     usar: async ({ que, ventana }) => cerrar(que, ventana),
+  },
+  audio: {
+    description: "Reproduce o pausa el audio abierto en el reproductor de la interfaz ampliada. «abrir» lo deja en pausa: reprodúzcalo solo cuando el usuario lo pida. Empieza a sonar al terminar de leerse su respuesta, para no solaparse con ella.",
+    inputSchema: { type: "object", required: ["accion"], properties: { accion: { type: "string", enum: ["reproducir", "pausar"] } } },
+    usar: async ({ accion }) => {
+      if (accion !== "reproducir" && accion !== "pausar") throw new Aviso("La acción es «reproducir» o «pausar».");
+      if (!escenario.sonar(accion === "reproducir")) throw new Aviso("No hay ningún audio abierto.");
+      return accion === "reproducir" ? `«${escenario.audio}» sonará en cuanto termine de hablar.` : `«${escenario.audio}» está en pausa.`;
+    },
   },
   ventanas: {
     description: "Enumera las ventanas abiertas, con su identificador, su programa, si están minimizadas y si las colocó Jarvis.",

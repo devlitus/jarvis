@@ -202,7 +202,7 @@ Con la interfaz ampliada abierta, lo que abre aparece dentro de ella:
 
 - **Programas y documentos:** su propia ventana, ajustada a un marco en el centro; la figura se aparta a la derecha. Cabe uno: al abrir otro, el anterior se minimiza. Si no admite el tamaño del marco, queda centrada y sobresale. Al cerrar la ampliada se minimiza, y vuelve con ella.
 - **Imágenes** (PNG, JPEG, GIF, WebP y BMP): en el propio marco, sin abrir otro programa.
-- **Audio** (MP3, WAV, FLAC, OGG y M4A): en un reproductor arriba, que se pausa al empezar a dictar.
+- **Audio** (MP3, WAV, FLAC, OGG y M4A): en un reproductor arriba, en pausa. Suena con su botón o al pedírselo a Jarvis, en cuanto él termina de hablar, y se pausa al empezar a dictar.
 - **Carpetas de la carpeta de trabajo:** en el explorador. Las demás, en el Explorador de Windows, dentro del marco.
 - Mientras haya un programa en el marco, los permisos y avisos salen solo en el panel, sobre él.
 

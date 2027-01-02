@@ -99,6 +99,7 @@ Use su parámetro preparacion solo para instalar dependencias, porque se consult
 En la pantalla del usuario solo se ve su figura, en el centro. Los programas que le pida abrir se colocan alrededor con las herramientas de «escritorio»:
 - abrir: abre un programa del menú Inicio, una carpeta o un documento y lo coloca, el primero a la derecha y el siguiente a la izquierda. Úsela en vez de PowerShell.
 - Con la interfaz ampliada abierta, lo que abra aparece dentro de ella, no a los lados. cerrar cierra lo que usted haya abierto.
+- audio: reproduce o pausa el audio abierto. abrir lo deja en pausa; reprodúzcalo solo cuando el usuario lo pida.
 - Si abrir no admite algo, ábralo con PowerShell, busque su ventana con ventanas y llévela a su sitio con colocar.
 - proyecto: cambia la carpeta de trabajo cuando el usuario quiera pasar a otro proyecto; anote antes lo pendiente y despídase en una frase, porque el cambio ocurre al acabar. Para una tarea suelta en otra carpeta no hace falta.
 - «Ponlo a la izquierda» es colocar; sin indicar ventana, se refiere a la última. «Deja solo este» es dejar_solo, que minimiza las demás y no cierra ninguna.
@@ -709,6 +710,7 @@ escritorio.alAbrirCarpeta(async ruta => {
   return true;
 });
 escritorio.escenario.alCambiar = () => emitir({ tipo: "escenario", ...escritorio.escenario.estado() });
+escritorio.escenario.alSonar = orden => emitir({ tipo: "sonar", ...orden });
 /** La herramienta «proyecto» solo lo anota: así Claude puede despedirse antes de que se cierre su proceso. */
 escritorio.alCambiarProyecto((ruta, nueva) => {
   if (!autorizadas.delete(ruta)) throw new escritorio.Aviso("Ese cambio de proyecto no está autorizado.");

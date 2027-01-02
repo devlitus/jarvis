@@ -141,6 +141,7 @@ const ACCIONES: Record<Servidor, Record<string, Accion>> = {
     explorador: { titulo: tituloExplorador, motivo: delExplorador },
     abrir: { titulo: e => `${con("Abrir", corto(e.que))} ${LADOS(e)}`.trim() },
     cerrar: consulta("Cerrar algo que ha abierto Jarvis"),
+    audio: { titulo: e => e.accion === "pausar" ? "Pausar el audio" : "Reproducir el audio" },
     ventanas: consulta("Consultar las ventanas abiertas"),
     colocar: { titulo: e => `Colocar una ventana ${LADOS(e)}`.trim() },
     interfaz: { titulo: e => e.forma === "compacta" ? "Cerrar la interfaz ampliada" : "Abrir la interfaz ampliada" },

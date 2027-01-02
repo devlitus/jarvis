@@ -163,7 +163,15 @@ describe("herramientas", () => {
 
   test("con la ampliada abierta, imagen, audio y carpeta del proyecto no abren ningún programa", async () => {
     assert.match(await usar("abrir", { que: join(r, "foto.PNG") }), /visor/);
-    assert.match(await usar("abrir", { que: join(r, "cancion.mp3") }), /reproductor/);
+    const sonados: boolean[] = [];
+    compartido.alSonar = o => { assert.equal(o.clave, compartido.estado().audio?.clave); sonados.push(o.sonar); };
+    assert.match(await usar("audio", { accion: "reproducir" }), /No hay ningún audio/);
+    assert.match(await usar("abrir", { que: join(r, "cancion.mp3") }), /en pausa/);
+    assert.deepEqual(sonados, []); // abrir no lo reproduce
+    assert.match(await usar("audio", { accion: "reproducir" }), /sonará/);
+    assert.match(await usar("audio", { accion: "pausar" }), /en pausa/);
+    assert.match(await usar("audio", { accion: "otra" }), /La acción es/);
+    assert.deepEqual(sonados, [true, false]);
     assert.match(await usar("abrir", { que: join(r, "sub") }), /explorador/);
     assert.deepEqual(ordenes.map(o => o.orden), ["consulta", "consulta", "consulta"]);
     assert.match(await usar("cerrar", { que: "audio" }), /cancion\.mp3/);

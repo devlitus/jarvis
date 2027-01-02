@@ -149,13 +149,29 @@ async function dibujarOnda({ clave, url }: Audio) {
     if (audio?.clave === clave) alturas(i => picos[i] / mayor);
   } catch { /* un formato que no se puede analizar */ }
 }
-export function pausarAudio() { sonido.pause(); }
+let enEspera = false; // se ha pedido que suene, pero Jarvis aún tiene que hablar
+export function pausarAudio() { enEspera = false; sonido.pause(); }
+/** Lo pide Jarvis. Si va a hablar, el audio espera a «alCallarse». */
+export function sonarAudio({ clave, sonar }: { clave: string; sonar: boolean }, ocupado: boolean) {
+  if (clave !== audio?.clave) return;
+  if (!sonar) return pausarAudio();
+  enEspera = true;
+  if (!ocupado) alCallarse();
+}
+/** Jarvis ha terminado de hablar: suena lo que estuviera esperando. */
+export function alCallarse() {
+  if (!enEspera) return;
+  enEspera = false;
+  sonido.play().catch(() => {});
+}
+/** El usuario ha mandado callar: lo que esperaba ya no suena. */
+export function olvidarEspera() { enEspera = false; }
 for (const evento of ["timeupdate", "durationchange"]) sonido.addEventListener(evento, pintarTiempo);
 for (const evento of ["play", "pause", "emptied"]) sonido.addEventListener(evento, () => {
   tocar.classList.toggle("sonando", !sonido.paused);
   tocar.ariaLabel = sonido.paused ? "Reproducir" : "Pausar";
 });
-tocar.onclick = () => { if (sonido.paused) sonido.play().catch(() => {}); else sonido.pause(); };
+tocar.onclick = () => { enEspera = false; if (sonido.paused) sonido.play().catch(() => {}); else sonido.pause(); };
 onda.onclick = e => {
   const r = onda.getBoundingClientRect();
   if (Number.isFinite(sonido.duration)) sonido.currentTime = (e.clientX - r.x) / r.width * sonido.duration;
@@ -174,9 +190,9 @@ export function ponerEscenario(e: { central?: Central; audio?: Audio }) {
   }
   central = e.central;
   audio = e.audio;
+  if (nuevo) enEspera = false;
   if (nuevo && audio) {
-    sonido.src = audio.url;
-    sonido.play().catch(() => {});
+    sonido.src = audio.url; // en pausa: si sonara ya, se solaparía con la voz de Jarvis
     $("#pista-nombre").textContent = audio.nombre;
     $("#pista-nombre").title = audio.nombre;
     dibujarOnda(audio);
