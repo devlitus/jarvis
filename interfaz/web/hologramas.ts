@@ -14,9 +14,24 @@ const FPS = 20;
 const SALIDA_MS = 600; // lo que dura la despedida en estilos.css
 const LADO_MAXIMO = 384;
 
-const fila = document.querySelector<HTMLElement>("#hologramas")!;
-type Holograma = { li: HTMLLIElement; lienzo: HTMLCanvasElement; adios: number };
+// La pirámide, de arriba abajo: la fila y la columna de cada puesto, contada desde el centro. El límite de subagentes está en
+// agentes.ts.
+const PUESTOS = [[0, 0], [1, -1], [1, 1], [2, -2], [2, 0], [2, 2]];
+
+const grupo = document.querySelector<HTMLElement>("#hologramas")!;
+type Holograma = { li: HTMLLIElement; lienzo: HTMLCanvasElement; adios: number; puesto: number };
 const hologramas = new Map<string, Holograma>();
+
+/** Da al holograma el primer puesto libre, que conserva hasta el final; si no queda ninguno, el de uno que se esté despidiendo. */
+function colocar(li: HTMLElement) {
+  const todos = [...hologramas.values()], libre = (otros: Holograma[]) => PUESTOS.findIndex((_, i) => !otros.some(h => h.puesto === i));
+  let puesto = libre(todos);
+  if (puesto < 0) puesto = Math.max(0, libre(todos.filter(h => !h.adios)));
+  const [fila, columna] = PUESTOS[puesto];
+  li.style.setProperty("--fila", String(fila));
+  li.style.setProperty("--columna", String(columna));
+  return puesto;
+}
 
 /** El anillo común. Se prepara con el primer subagente; sin aceleración gráfica, quedan los rótulos. */
 function preparar() {
@@ -87,11 +102,22 @@ function crear(): Holograma {
   lienzo.ariaHidden = "true";
   proyeccion.append(lienzo);
   li.append(proyeccion, Object.assign(document.createElement("b"), { className: "quien" }), Object.assign(document.createElement("span"), { className: "tarea" }));
-  fila.append(li);
-  return { li, lienzo, adios: 0 };
+  const puesto = colocar(li);
+  grupo.append(li);
+  return { li, lienzo, adios: 0, puesto };
 }
 /** Deja un holograma por cada subagente de la lista. Los que siguen no se rehacen; los que han terminado se despiden. */
-export function mostrarAgentes(lista: Agente[]) {
+export function mostrarAgentes(todos: Agente[]) {
+  const lista = todos.slice(0, PUESTOS.length), siguen = new Set(lista.map(a => a.id));
+  for (const [id, h] of hologramas) { // antes de colocar a los nuevos, que pueden necesitar su puesto
+    if (siguen.has(id) || h.adios) continue;
+    h.li.classList.add("saliendo");
+    h.adios = window.setTimeout(() => {
+      h.li.remove();
+      hologramas.delete(id);
+      if (!hologramas.size) parar();
+    }, quieto.matches ? 0 : SALIDA_MS);
+  }
   for (const { id, agente = "", modelo = "", tarea } of lista) {
     const h = hologramas.get(id) ?? crear();
     hologramas.set(id, h);
@@ -102,16 +128,6 @@ export function mostrarAgentes(lista: Agente[]) {
     h.li.querySelector(".quien")!.textContent = quien;
     h.li.querySelector(".tarea")!.textContent = tarea;
     h.li.title = `${quien}: ${tarea}`;
-  }
-  const siguen = new Set(lista.map(a => a.id));
-  for (const [id, h] of hologramas) {
-    if (siguen.has(id) || h.adios) continue;
-    h.li.classList.add("saliendo");
-    h.adios = window.setTimeout(() => {
-      h.li.remove();
-      hologramas.delete(id);
-      if (!hologramas.size) parar();
-    }, quieto.matches ? 0 : SALIDA_MS);
   }
   pedirFotograma();
 }

@@ -32,7 +32,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { Adjuntos, MAXIMO_BYTES, Rechazo } from "./adjuntos.ts";
-import { AGENTES, INDICACIONES_AGENTES, INDICACIONES_AGENTES_ZONA, revisar } from "./agentes.ts";
+import { AGENTES, INDICACIONES_AGENTES, INDICACIONES_AGENTES_ZONA, MAXIMO_AGENTES, revisar } from "./agentes.ts";
 import { Carpetas, DATOS, elegirCarpeta, esAmplia } from "./carpetas.ts";
 import * as cuentas from "./cuentas.ts";
 import * as escritorio from "./escritorio.ts";
@@ -337,8 +337,11 @@ function pedirPermiso(id: string, herramienta: string, entrada: any) {
 function pedirEncargo(id: string, entrada: any) {
   const e = revisar(entrada, MODELO, esRepositorio(carpetas.actual));
   if ("rechazo" in e) return responderPermiso(id, { behavior: "deny", message: e.rechazo });
+  const porDecidir = [...permisos.values()].filter(p => p.herramienta === "Agent").length;
+  if (tareas + porEmpezar + porDecidir >= MAXIMO_AGENTES) return responderPermiso(id, { behavior: "deny", message: `Ya hay ${MAXIMO_AGENTES} subagentes, el máximo: espere a que termine alguno.` });
   const detalle = `${e.nombre} (${e.modelo}, esfuerzo ${e.esfuerzo})${entrada.isolation ? ", en su propia copia" : ""}: ${entrada.description ?? "encargo"}`;
   if (!e.caro) {
+    porEmpezar++;
     emitir({ tipo: "encargo", detalle });
     return responderPermiso(id, { behavior: "allow", updatedInput: e.entrada });
   }
@@ -358,6 +361,7 @@ function decidir(id: string, permitir: boolean, mensaje: string, todo = false) {
     return true;
   }
   if (permitir && todo) todoPermitido = true;
+  if (permitir && permiso.herramienta === "Agent") porEmpezar++;
   if (permitir && permiso.herramienta === PROYECTO) autorizadas.add(permiso.entrada.nombre);
   const uso = enCurso.get(permiso.uso ?? "");
   if (uso) uso.aprobada = permitir;
@@ -403,13 +407,14 @@ const cola: string[] = []; // mensajes que esperan a que acabe el turno, para no
 let enTurno = false; // Claude está respondiendo, a un mensaje o al informe de un subagente
 let cortado = false; // se ha interrumpido un turno que no respondía a un mensaje
 let tareas = 0; // subagentes en marcha
+let porEmpezar = 0; // los ya permitidos que aún no constan en marcha: cuentan para el máximo
 let enMarcha = 0; // también los comandos en segundo plano
 let encargos: { id: string; agente?: string; modelo?: string; tarea: string }[] = []; // los subagentes, para la página
 function atender(lista: { task_type: string; task_id?: string; subagent_type?: string; description: string }[]) {
   const agentes = lista.filter(t => t.task_type === "local_agent");
   enMarcha = lista.length;
   tareas = agentes.length;
-  const iguales = new Map<string, number>();
+  const iguales = new Map<string, number>(), habia = new Set(encargos.map(e => e.id));
   encargos = agentes.map(({ task_id, subagent_type: agente = "", description: tarea }) => {
     // Sin identificador, uno que no cambie mientras siga: lo que hace y cuál es de los que hacen lo mismo.
     const clave = `${agente}:${tarea}`, n = iguales.get(clave) ?? 0;
@@ -417,6 +422,7 @@ function atender(lista: { task_type: string; task_id?: string; subagent_type?: s
     const modelo = Object.hasOwn(AGENTES, agente) ? AGENTES[agente as keyof typeof AGENTES].model : undefined;
     return { id: task_id ?? `${clave}#${n}`, agente, modelo, tarea };
   });
+  porEmpezar = Math.max(0, porEmpezar - encargos.filter(e => !habia.has(e.id)).length);
   emitir({ tipo: "agentes", numero: tareas, lista: encargos }); // la figura enciende una luz y la página, un holograma por cada uno
   situar("agentes", tareas ? "cargando" : "lista", agentes.map(t => `${t.subagent_type}: ${t.description}`).join(" · ") || "Ninguno en marcha");
 }
@@ -495,6 +501,7 @@ function arrancarClaude() {
       retirarPermiso(m.request_id);
     } else if (m.type === "result") {
       explicado = enTurno = false;
+      porEmpezar = 0; // los que no hayan arrancado ya no lo harán
       if (!tareas) { // con subagentes en marcha, sus usos siguen abiertos
         ordenes.clear();
         consultados.clear();
@@ -542,6 +549,7 @@ function arrancarClaude() {
     claude = undefined;
     turnos.length = cola.length = 0;
     enTurno = cortado = false;
+    porEmpezar = 0;
     atender([]);
     enCurso.clear();
     todoPermitido = explicado = false;
@@ -601,6 +609,7 @@ function cerrarClaude() {
   autorizadas.clear();
   if (anterior?.pid && anterior.exitCode === null && anterior.signalCode === null) cerrado = new Promise(r => anterior.once("exit", r));
   anterior?.kill();
+  porEmpezar = 0;
   atender([]); // sus tareas se van con él: la página no debe seguir dándolas por en marcha
   situarClaude("cargando", "Se inicia con el primer mensaje");
 }

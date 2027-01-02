@@ -19,10 +19,14 @@ export const AGENTES = {
   experto: agente("Depuración difícil, arquitectura, seguridad o requisitos complejos.", "opus", "high"),
 };
 
+/** Subagentes en marcha a la vez, como máximo. La interfaz ampliada tiene un puesto para cada uno (web/hologramas.ts). */
+export const MAXIMO_AGENTES = 6;
+
 export const INDICACIONES_AGENTES = `Usted es el coordinador: puede encargar trabajo a subagentes con la herramienta Agent, sin pedir permiso de palabra.
 Delegue lo que lleve varios pasos o convenga resolver aparte; lo inmediato hágalo usted.
 Elija el más barato que lo resuelva bien a la primera: ${Object.entries(AGENTES).map(([n, a]) => `${n} (${a.model}, ${a.effort}): ${a.description}`).join(" ")}
 Suba un nivel si un error sería caro o difícil de detectar, o si el resultado no basta.
+Puede haber ${MAXIMO_AGENTES} en marcha a la vez, como máximo.
 Lance siempre con run_in_background, diga en una frase qué agente, modelo y esfuerzo ha elegido y por qué, y no espere: siga atendiendo.
 Antes de cada encargo haga usted el plan, para que baste un modelo inferior: el subagente solo lo ejecuta. Que sea proporcional: una línea para una búsqueda; si la causa de un fallo se desconoce, encargue primero el diagnóstico.
 Dé en cada encargo todo el contexto, porque el subagente no ve la conversación.

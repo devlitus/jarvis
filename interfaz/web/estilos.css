@@ -146,7 +146,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 
 .app .piezas .lista::before { background: radial-gradient(circle at 35% 30%, #fff, var(--luz) 45%, #1b6c97); border: 0; box-shadow: 0 0 12px var(--luz); }
 
-/* Un holograma por cada subagente en marcha (hologramas.ts): todos en una fila, encogiendo cuanto haga falta. */
+/* Un holograma por cada subagente en marcha (hologramas.ts): en una fila o, con sitio, en pirámide. */
 .app .hologramas { --violeta: #b79bff; flex: none; display: flex; justify-content: center; gap: clamp(2px, .7vw, 22px); width: 100%; height: 92px; padding-top: 6px; }
 .app .holograma { flex: 0 1 19em; min-width: 0; min-height: 0; display: flex; flex-direction: column; text-align: center; text-shadow: 0 0 10px var(--fondo), 0 0 4px var(--fondo); container-type: inline-size; transform-origin: 50% 70%; animation: holograma-entra .6s cubic-bezier(.2, .6, .3, 1) backwards; }
 .app .holograma.saliendo { animation: holograma-sale .6s ease-in forwards; }
@@ -255,9 +255,10 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .centro { position: absolute; left: 27vw; top: 0; width: 46vw; height: 100%; padding-top: 5vh; text-align: center; font-size: clamp(14px, calc(8px + .33vw), 19px); pointer-events: none; }
   .app .centro > * { pointer-events: auto; }
   .app .nucleo { margin: 1vh 0 0; transition: transform .55s cubic-bezier(.2, .6, .3, 1); }
-  .app .hologramas { height: max(14vh, 110px); }
+  /* Una pirámide de tres filas que sube hasta el pie de la base. Las filas se solapan media altura: sus puestos se alternan. */
+  .app .hologramas { --paso: 16%; --sube: 8.5vh; position: relative; display: block; height: calc(max(14vh, 110px) + var(--sube)); margin-top: calc(-1 * var(--sube)); padding: 0; pointer-events: none; }
+  .app .holograma { position: absolute; top: calc(var(--fila) * 25%); left: calc(50% + (var(--columna) - .75) * var(--paso)); width: calc(1.5 * var(--paso)); height: 50%; pointer-events: auto; }
   .app .tarea { display: block; }
-  @container (max-width: 90px) { .app .tarea { display: none; } }
   .app .teclas { font-size: .82em; margin-top: 16px; }
 
   /* La base, el arco y sus líneas, del color del estado */
