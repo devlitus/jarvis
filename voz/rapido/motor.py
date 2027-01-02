@@ -11,6 +11,7 @@ from faster_qwen3_tts.streaming import fast_generate_streaming
 MUESTRAS = 1920  # por código: 24 000 Hz / 12,5 códigos por segundo
 CONTEXTO = 100   # códigos previos que se vuelven a decodificar; con 25 se degrada el sonido
 FUNDIDO = 480    # 20 ms
+TEMPERATURA = 0.6  # con 0,9, la del motor, la misma palabra suena unas veces bien y otras mal
 
 
 def cargar(ruta, dispositivo="cuda:0"):
@@ -36,6 +37,7 @@ def codigos_en_trozos(modelo, texto, ref_audio, ref_texto, trozo=8, max_codigos=
         talker=talker, talker_input_embeds=tie, attention_mask=tam, trailing_text_hiddens=tth,
         tts_pad_embed=tpe, config=config, predictor_graph=modelo.predictor_graph,
         talker_graph=modelo.talker_graph, max_new_tokens=max_codigos, chunk_size=trozo,
+        temperature=TEMPERATURA,
     ))
 
 
