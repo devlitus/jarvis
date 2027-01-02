@@ -1,6 +1,7 @@
 import type { Estado } from "./anillo.ts";
 import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
+import { animarCapsulas, mostrarSandbox } from "./capsula.ts";
 import { animar, escena } from "./escena.ts";
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
@@ -257,6 +258,7 @@ eventos.onmessage = m => {
     uso = e.uso ?? null;
     escena.agentes = e.agentes ?? 0;
     mostrarAgentes(e.lista ?? []);
+    mostrarSandbox(e.usos ?? []);
     pintarPiezas();
     mostrarAjustes(e.ajustes);
     mostrarCarpeta(e.carpeta);
@@ -268,6 +270,7 @@ eventos.onmessage = m => {
   }
   if (e.tipo === "uso") { uso = e.uso; pintarPiezas(); publicar(); }
   if (e.tipo === "agentes") { escena.agentes = e.numero; mostrarAgentes(e.lista ?? []); publicar(); }
+  if (e.tipo === "sandbox") mostrarSandbox(e.usos);
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }
@@ -292,7 +295,7 @@ eventos.onmessage = m => {
   if (e.tipo === "ejecutado")anotar("yo", `${e.bien ? "Ejecutado" : "Sin éxito"}: ${e.orden}`);
   if (e.tipo === "permiso-resuelto") resolverPermiso(e.id);
   if (e.tipo === "respuesta") alResponder(e);};
-eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; mostrarAgentes([]); for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio", "sandbox"]) situar(k, "error", "Sin conexión con el servidor"); };
+eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; mostrarAgentes([]); mostrarSandbox([]); for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio", "sandbox"]) situar(k, "error", "Sin conexión con el servidor"); };
 
 /* ---------- Permisos ---------- */
 const permisos: Permiso[] = [];
@@ -534,7 +537,7 @@ function cancelar() {
 }
 // Las llama la aplicación de escritorio (src-tauri/src/main.rs).
 Object.assign(window, {
-  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); },
+  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); animarCapsulas(si); },
   tecla(cambio: "pulsada" | "soltada" | "combinada") {
     if (cambio === "pulsada") escuchar(false, true);
     else if (cambio === "soltada") soltar();

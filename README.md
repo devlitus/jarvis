@@ -329,6 +329,8 @@ Consultar, capturar, renderizar y generar con modelos locales no pide permiso. S
 
 Para probar código ajeno sin ejecutarlo en Windows, Jarvis y sus subagentes disponen de un sandbox: un contenedor de Docker (un Linux aislado) que se crea para cada encargo y se borra al terminar, también si falla, se cancela o se agota el tiempo. Solo entra ahí la orden que se prueba; Claude sigue en Windows. Está en `interfaz/sandbox.ts`.
 
+La interfaz ampliada muestra cada ejecución como una cápsula de vidrio junto a la figura, a su derecha y, si hay dos, también a su izquierda, con el entorno y la fase: arrancando, instalando o ejecutando. Al terminar se deshace en partículas verdes si la orden acabó con el código 0, o rojas si no; cancelada, se desvanece. La figura compacta no cambia.
+
 Necesita WSL2 con Ubuntu y, dentro, Docker (probado con la versión 29), utilizable por su usuario sin `sudo`. Usa la distribución predeterminada de WSL; para otra, defina `JARVIS_SANDBOX_WSL`. Ubuntu se arranca solo al usarlo, y con él los contenedores que tenga configurados para iniciarse. Sin Ubuntu o Docker, Jarvis funciona igual y avisa al intentarlo. La primera vez descarga las imágenes oficiales de Node (90 MB) y de Python (46 MB).
 
 - **Aislamiento:** sin red, sin acceso a los discos ni a Ubuntu, sin administrador y con topes: 3 GB de memoria, 2 procesadores, 512 procesos, 1 GB para los archivos y 10 minutos. Claude no puede cambiar estas opciones. Como máximo hay dos a la vez.

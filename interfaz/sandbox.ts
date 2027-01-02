@@ -158,7 +158,9 @@ const limpiar = (t: string) => t.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]
 /* ---------- La herramienta ---------- */
 type Peticion = { entorno: Entorno; orden: string; rutas: string[]; preparacion: string; segundos: number };
 type Final = { como: "codigo" | "tiempo" | "desborde"; codigo: number | null; ms: number; registro: Registro };
-type Lugar = { zona: Zona; /** Carpeta de trabajo de Jarvis. */ abierta: () => string; /** Carpetas que se pueden copiar sin consultar. */ libres: string[]; /** Distingue sus contenedores de los de otro Jarvis. */ etiqueta: string; resultados?: string };
+/** Una ejecución en marcha, o recién terminada, tal como la muestra la página: sin la orden, las rutas ni la salida. */
+export type Uso = { id: string; entorno: Entorno; fase: "arrancando" | "instalando" | "ejecutando" | "bien" | "mal" | "cancelado" };
+type Lugar = { zona: Zona; /** Carpeta de trabajo de Jarvis. */ abierta: () => string; /** Carpetas que se pueden copiar sin consultar. */ libres: string[]; /** Distingue sus contenedores de los de otro Jarvis. */ etiqueta: string; resultados?: string; /** Cada cambio de fase. El final llega una vez, ya con todo limpio. */ alCambiar?: (usos: Uso[]) => void };
 
 const HERRAMIENTA = {
   name: "ejecutar",
@@ -193,10 +195,22 @@ export class Sandbox {
   readonly #lugar: Lugar;
   readonly #resultados: string;
   readonly #autorizadas = new Set<string>();
-  readonly #activos = new Set<string>();
+  readonly #activos = new Map<string, Uso>();
   readonly #peticiones = new Map<unknown, AbortController>();
   #sinRestos: Promise<void> | undefined;
   constructor(lugar: Lugar) { this.#lugar = lugar; this.#resultados = lugar.resultados ?? RESULTADOS; }
+
+  /* ----- Aviso a la página ----- */
+  get usos(): Uso[] { return [...this.#activos.values()].map(u => ({ ...u })); }
+  /** «terminado» ya no está entre los activos. Lo que falle al avisar no afecta a la ejecución ni a la limpieza. */
+  #avisar(terminado?: Uso) {
+    try { this.#lugar.alCambiar?.(terminado ? [...this.usos, terminado] : this.usos); }
+    catch (e) { console.error("sandbox: no se ha podido avisar:", e); }
+  }
+  #pasar(uso: Uso, fase: Uso["fase"]) {
+    uso.fase = fase;
+    this.#avisar();
+  }
 
   /* ----- Permisos ----- */
   /** Por qué hay que consultar al usuario; vacío si no hace falta. Falla si algo no se admite. */
@@ -334,8 +348,10 @@ export class Sandbox {
     if (motivo && !this.#autorizadas.delete(clave(p))) throw new Aviso(`El usuario no ha autorizado esta petición. ${motivo}`);
     if (this.#activos.size >= MAXIMO_A_LA_VEZ) throw new Aviso(`Ya hay ${MAXIMO_A_LA_VEZ} ejecuciones en el sandbox, el máximo: espere a que termine alguna.`);
     const id = randomBytes(6).toString("hex"), imagen = IMAGENES[p.entorno], enviados = new Map<string, string>();
-    let creado = false;
-    this.#activos.add(id);
+    const uso: Uso = { id, entorno: p.entorno, fase: "arrancando" };
+    let creado = false, final: Uso["fase"] = "mal";
+    this.#activos.set(id, uso);
+    this.#avisar();
     try {
       const reunidos = p.rutas.length ? reunir(p.rutas.map(r => rutaReal(resolve(r))), r => this.#vetada(r)) : { archivos: [], excluidos: [] };
       const archivos = reunidos.archivos.map(a => ({ ...a, nombre: `proyecto/${a.nombre}` }));
@@ -350,6 +366,7 @@ export class Sandbox {
         previo = await this.#arrancar(id, "previo", imagen, red, SEGUNDOS.preparacion + SEGUNDOS.traslado * 2,
           { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, NODE_USE_ENV_PROXY: "1" });
         await this.#cargar(previo, [...archivos, guion(p.preparacion)], senal, enviados);
+        this.#pasar(uso, "instalando");
         const r = await this.#correr(previo, SEGUNDOS.preparacion, senal);
         if (r.como !== "codigo" || r.codigo !== 0) return informe("La preparación", r, SEGUNDOS.preparacion, reunidos, "La orden no se ha llegado a ejecutar.");
       }
@@ -359,6 +376,7 @@ export class Sandbox {
         await docker(["rm", "--force", "--volumes", ...this.#nombres(id, "previo", "salida")]); // nada con red sigue en marcha
         await this.#cargar(contenedor, [guion(p.orden)], senal);
       } else await this.#cargar(contenedor, [...archivos, guion(p.orden)], senal, enviados);
+      this.#pasar(uso, "ejecutando");
       const r = await this.#correr(contenedor, p.segundos, senal);
       if (r.como !== "codigo") return informe("La orden", r, p.segundos, reunidos, "No se ha guardado ningún archivo.");
       const destino = join(this.#resultados, `${new Date().toISOString().replace(/[:.]/g, "-")}-${id}`);
@@ -366,10 +384,12 @@ export class Sandbox {
       mkdirSync(this.#resultados, { recursive: true });
       const extraidos = await this.#extraer(contenedor, destino, propios, senal);
       this.#podar();
+      if (r.codigo === 0) final = "bien";
       return informe("La orden", r, p.segundos, reunidos, extraidos.guardados.length ? `Archivos nuevos o modificados: ${extraidos.guardados.length}, en ${destino}` : "No ha creado ni modificado archivos que se puedan guardar.", extraidos);
     } finally {
       if (creado) await this.#borrar(`${ETIQUETA}.encargo=${id}`).catch(e => console.error("sandbox: no se ha podido limpiar:", e));
       this.#activos.delete(id);
+      this.#avisar({ ...uso, fase: senal.aborted ? "cancelado" : final });
     }
   }
   #vetada(ruta: string) {
@@ -378,7 +398,7 @@ export class Sandbox {
   /** Al cerrar Jarvis no hay tiempo para esperar: lo que quede se borra solo al vencer su plazo, o en el siguiente uso. */
   cerrar() {
     if (!this.#activos.size) return;
-    const nombres = [...this.#activos].flatMap(id => this.#nombres(id, "orden", "previo", "salida"));
+    const nombres = [...this.#activos.keys()].flatMap(id => this.#nombres(id, "orden", "previo", "salida"));
     spawnSync(WSL, [...DOCKER, "rm", "--force", "--volumes", ...nombres], { windowsHide: true, env: ENTORNO, timeout: 5000, stdio: "ignore" });
   }
 

@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as esperar } from "node:timers/promises";
+import type { Uso } from "../sandbox.ts";
 import { BASE, carpeta, crear, ETIQUETA, RESULTADOS } from "./comun.ts";
 
 const wsl = (...argumentos: string[]) => spawnSync("wsl.exe", ["--cd", "/", "--exec", "/usr/bin/docker", ...argumentos], { encoding: "utf8", windowsHide: true, env: { ...process.env, WSL_UTF8: "1" } });
@@ -177,6 +178,53 @@ test("se borra al cancelar, al cerrar Jarvis y al volver tras un cierre forzado"
   const queda = wsl("ps", "--quiet", "--filter", `label=jarvis.sandbox=${ajeno}`).stdout.trim();
   assert.match(queda, /^[0-9a-f]{12}$/); // el de otro Jarvis no se toca
   wsl("rm", "--force", queda);
+});
+
+/** Un sandbox que anota las fases de cada aviso. */
+function vigilado() {
+  const avisos: Uso[][] = [];
+  return { avisos, sandbox: crear(LIBRE, undefined, undefined, usos => { avisos.push(usos); }), fases: () => avisos.splice(0).map(u => u.map(x => x.fase).join()) };
+}
+
+test("avisa de cada fase, y del final una sola vez, sin contar qué se ejecuta", { skip: FALTA }, async () => {
+  const { avisos, sandbox, fases } = vigilado();
+  await sandbox.ejecutar({ entorno: "python", orden: "echo secreto" }, nunca);
+  const ids = new Set(avisos.flat().map(u => u.id));
+  assert.equal(ids.size, 1);
+  assert.deepEqual(avisos.at(-1), [{ id: [...ids][0], entorno: "python", fase: "bien" }]);
+  assert.deepEqual(fases(), ["arrancando", "ejecutando", "bien"]);
+  assert.equal(sandbox.usos.length, 0);
+  await sandbox.ejecutar({ entorno: "node", orden: "exit 3" }, nunca);
+  assert.deepEqual(fases(), ["arrancando", "ejecutando", "mal"]);
+  await sandbox.ejecutar({ entorno: "node", orden: "sleep 100", segundos: 1 }, nunca);
+  assert.deepEqual(fases(), ["arrancando", "ejecutando", "mal"]);
+  const fallida = { entorno: "node", preparacion: "exit 3", orden: "true" };
+  sandbox.autorizar(fallida);
+  await sandbox.ejecutar(fallida, nunca);
+  assert.deepEqual(fases(), ["arrancando", "instalando", "mal"]);
+
+  const corte = new AbortController(), r = sandbox.ejecutar({ entorno: "node", orden: "sleep 100", segundos: 100 }, corte.signal);
+  for (let i = 0; i < 100 && sandbox.usos[0]?.fase !== "ejecutando"; i++) await esperar(200); // el contenedor existe antes
+  corte.abort(); // antes de comprobar nada: si algo falla, no debe quedar en marcha
+  await assert.rejects(r);
+  assert.deepEqual(fases(), ["arrancando", "ejecutando", "cancelado"]);
+  assert.equal(sandbox.usos.length, 0);
+  limpio();
+});
+
+test("las fases sin llegar a Docker, y un aviso que falla no cambia nada", async t => {
+  const { sandbox, fases } = vigilado(), corte = new AbortController();
+  corte.abort();
+  await assert.rejects(sandbox.ejecutar({ entorno: "node", orden: "true" }, corte.signal));
+  assert.deepEqual(fases(), ["arrancando", "cancelado"]);
+  await assert.rejects(sandbox.ejecutar({ entorno: "nada", orden: "true" }, nunca)); // lo que no se admite no llega a empezar
+  assert.deepEqual(fases(), []);
+
+  const errores = t.mock.method(console, "error", () => {});
+  const roto = crear(LIBRE, undefined, undefined, () => { throw new Error("roto"); });
+  for (let i = 0; i < 3; i++) await assert.rejects(roto.ejecutar({ entorno: "node", orden: "true" }, corte.signal), { name: "AbortError" });
+  assert.deepEqual(roto.usos, []); // tres seguidas: ninguna ha quedado ocupando sitio
+  assert.equal(errores.mock.callCount(), 6);
 });
 
 test("protocolo: herramientas, avisos, cancelación y conexión cerrada", { skip: FALTA }, async () => {

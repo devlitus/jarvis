@@ -65,7 +65,7 @@ const URL_VOZ =`http://127.0.0.1:${process.env.JARVIS_PUERTO_VOZ ?? 8765}`;
 const MODELO = process.env.JARVIS_MODELO ?? "claude-opus-5-6"; // el del coordinador
 const ESFUERZO = process.env.JARVIS_ESFUERZO ?? "medium";
 const adjuntos = new Adjuntos(join(tmpdir(), `jarvis-adjuntos-${PUERTO}`));
-const sandbox = new Sandbox({ zona, abierta: () => carpetas.actual, libres: [adjuntos.carpeta], etiqueta: String(PUERTO) });
+const sandbox = new Sandbox({ zona, abierta: () => carpetas.actual, libres: [adjuntos.carpeta], etiqueta: String(PUERTO), alCambiar: usos => emitir({ tipo: "sandbox", usos }) });
 const MODOS = ["auto", "resumen", "completo"];
 const PERSONALIDAD = readFileSync(join(AQUI, "personalidad.md"), "utf8");
 const INDICACIONES = `Está hablando con el usuario por una interfaz de voz: él dicta y su respuesta se lee en alto.
@@ -945,6 +945,7 @@ const WEB: Record<string, [string, string]> = {
   "/anillo.ts": ["anillo.ts", "text/javascript"],
   "/escena.ts": ["escena.ts", "text/javascript"],
   "/hologramas.ts": ["hologramas.ts", "text/javascript"],
+  "/capsula.ts": ["capsula.ts", "text/javascript"],
   "/microfono.ts": ["microfono.ts", "text/javascript"],
   "/respuesta.ts": ["respuesta.ts", "text/javascript"],
   "/principal.ts": ["principal.ts", "text/javascript"],
@@ -999,7 +1000,7 @@ const servidor = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" });
       paginas.add(res);
       req.on("close", () => paginas.delete(res));
-      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, lista: encargos, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
+      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, lista: encargos, usos: sandbox.usos, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
     }
     // Claude pregunta si hay un canal de avisos: no lo hay.
     if (/^\/mcp(\/|$)/.test(ruta) && req.method !== "POST") return responder(res, 405, { error: "Solo admite POST" });

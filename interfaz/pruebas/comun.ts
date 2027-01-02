@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
 import { rutaReal } from "../cuentas.ts";
-import { Sandbox } from "../sandbox.ts";
+import { Sandbox, type Uso } from "../sandbox.ts";
 import { Zona } from "../zona.ts";
 
 export const BASE = rutaReal(mkdtempSync(join(tmpdir(), "jarvis pruebas ñ ")));
@@ -23,8 +23,8 @@ export function carpeta(nombre: string, archivos: Record<string, string | Buffer
 export const ETIQUETA = `prueba-${process.pid}`;
 export const RESULTADOS = join(BASE, "resultados");
 /** «excluida» es una carpeta que el usuario ha excluido de su zona; «libre», una que se copia sin consultar. */
-export function crear(libre: string, excluida = join(BASE, "excluida"), etiqueta = ETIQUETA) {
+export function crear(libre: string, excluida = join(BASE, "excluida"), etiqueta = ETIQUETA, alCambiar?: (usos: Uso[]) => void) {
   const archivo = join(BASE, "zona.json");
   writeFileSync(archivo, JSON.stringify({ raices: [], excluidas: [excluida] }));
-  return new Sandbox({ zona: new Zona([], archivo), abierta: () => join(BASE, "abierta"), libres: [libre], etiqueta, resultados: RESULTADOS });
+  return new Sandbox({ zona: new Zona([], archivo), abierta: () => join(BASE, "abierta"), libres: [libre], etiqueta, resultados: RESULTADOS, alCambiar });
 }
