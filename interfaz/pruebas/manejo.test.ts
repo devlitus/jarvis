@@ -140,13 +140,34 @@ describe("manejar", () => {
     assert.match(await usar({ accion: "restaurar", elementos: [id("a.txt"), id("ajeno.txt")] }), /^Restaurados: 1\.\nErrores: No estaba dentro/);
     assert.deepEqual([vistas, leer(r, "sub/a.txt")], [[{ ruta: "sub", elegidos: ["a.txt"] }], "a"]);
   });
+  test("vaciar elimina solo lo de la carpeta de trabajo, y avisa sin mover el panel", async () => {
+    const { r, registro, usar, vistas } = montar({ "sub/a.txt": "a", "c/x": "x", ".env": "e" });
+    const otra = raiz({ "ajeno.txt": "no" });
+    await x.borrar(otra, ["ajeno.txt"], registro, reciclar);
+    assert.equal(await usar({ accion: "vaciar" }), "La papelera ya está vacía."); // lo ajeno no cuenta
+    await usar({ accion: "borrar", elementos: ["sub/a.txt", "c", ".env"] });
+    const anotados: p.Borrado[] = JSON.parse(leer(registro));
+    const de = (nombre: string) => anotados.find(e => e.nombre === nombre)!;
+    for (const [id, motivo] of [[de("ajeno.txt").id, /dentro de la carpeta/], ["inventado", /lista de lo borrado/]] as const)
+      await assert.rejects(usar({ accion: "vaciar", elementos: [id] }), motivo);
+    assert.deepEqual([vistas, anotados.map(e => existsSync(e.destino))], [[], [true, true, true, true]]);
+    const vaciada = [{ ruta: "", elegidos: [], vaciada: true }];
+    assert.match(await usar({ accion: "vaciar", elementos: [de("a.txt").id, de("ajeno.txt").id] }), /^Eliminados para siempre: 1\.\nErrores: No estaba dentro/);
+    assert.deepEqual([vistas, existsSync(de("a.txt").destino), existsSync(de("c").destino)], [vaciada, false, true]);
+    assert.equal(await usar({ accion: "vaciar" }), "Eliminados para siempre: 2.");
+    assert.deepEqual([vistas, ["c", ".env", "ajeno.txt"].map(n => existsSync(de(n).destino))], [vaciada, [false, false, true]]);
+    assert.deepEqual(JSON.parse(leer(registro)).map((e: p.Borrado) => e.nombre), ["ajeno.txt"]);
+    assert.equal(await usar({ accion: "vaciar", elementos: [] }), "La papelera ya está vacía.");
+    assert.deepEqual(vistas, []);
+    assert.equal(existsSync(join(r, "sub")), true);
+  });
 });
 
 describe("herramienta", () => {
   test("se ofrece con sus acciones, y un rechazo es un error previsto", async t => {
     const { tools } = (await atenderMcp({ id: 1, method: "tools/list" }) as any).result;
     const explorador = tools.find((h: any) => h.name === "explorador");
-    assert.deepEqual(explorador.inputSchema.properties.accion.enum, ["mostrar", "abrir", "crear_carpeta", "crear_archivo", "renombrar", "copiar", "mover", "borrar", "papelera", "restaurar"]);
+    assert.deepEqual(explorador.inputSchema.properties.accion.enum, ["mostrar", "abrir", "crear_carpeta", "crear_archivo", "renombrar", "copiar", "mover", "borrar", "papelera", "restaurar", "vaciar"]);
     const consola = t.mock.method(console, "error", () => {});
     const { alUsarExplorador } = await import("../escritorio.ts");
     alUsarExplorador(entrada => x.manejar(entrada, raiz(), () => {}));
@@ -179,6 +200,15 @@ describe("qué se consulta", () => {
     const { titulo, detalle } = describir("mcp__escritorio__explorador", { accion: "borrar", elementos: ["a.txt", "docs"] }, contexto);
     assert.deepEqual([titulo, detalle], ["Borrar: a.txt, docs", "Acción: borrar\nElementos: a.txt, docs"]);
     assert.equal(describir("mcp__escritorio__explorador", { accion: "mover", elementos: ["1", "2", "3"], destino: "docs" }, contexto).titulo, "Mover 3 elementos a docs");
+  });
+  test("vaciar, siempre, y dice que no tiene vuelta", () => {
+    for (const c of [contexto, { ...contexto, amplia: true }])
+      for (const entrada of [{ accion: "vaciar" }, { accion: "vaciar", elementos: [] }, { accion: "vaciar", elementos: ["id"] }])
+        assert.equal(motivo(entrada, c), "Se eliminará para siempre: no se podrá restaurar.", JSON.stringify(entrada));
+    consulta([{ accion: "vaciar", elementos: "id" }, { accion: "vaciar", elementos: [1] }]);
+    const titulo = (entrada: object) => describir("mcp__escritorio__explorador", entrada, contexto).titulo;
+    assert.deepEqual([titulo({ accion: "vaciar" }), titulo({ accion: "vaciar", elementos: ["a", "b"] }), titulo({ accion: "vaciar", elementos: ["a"] })],
+      ["Vaciar la papelera del explorador", "Eliminar para siempre 2 elementos", "Eliminar para siempre 1 elemento"]);
   });
   test("la configuración", () => consulta([
     { accion: "renombrar", ruta: "claude", nombre: ".claude" }, { accion: "crear_archivo", nombre: ".mcp.json" }, { accion: "crear_carpeta", ruta: ".git", nombre: "x" },

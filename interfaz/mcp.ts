@@ -89,6 +89,7 @@ function delExplorador(e: Entrada, c: Contexto) {
   const { accion, ruta, elementos, destino, nombre } = p;
   if (accion === "mostrar" || accion === "abrir" || accion === "papelera" || accion === "restaurar") return "";
   if (accion === "borrar") return "Irá a la papelera de Windows.";
+  if (accion === "vaciar") return "Se eliminará para siempre: no se podrá restaurar.";
   const unir = (carpeta: string, n: string) => carpeta ? `${carpeta}/${n}` : n;
   const nombreDe = (r: string) => r.split("/").at(-1)!, padre = ruta.split("/").slice(0, -1).join("/");
   // «movidos» son los que dejan de estar donde estaban, o los que acaban en un sitio nuevo: si dentro hay algo protegido, se consulta.
@@ -126,6 +127,7 @@ function tituloExplorador(e: Entrada) {
     case "borrar": return con(elementos.length > 3 ? `Borrar ${cuantos}` : "Borrar", corto(elementos.join(", ")));
     case "papelera": return "Consultar lo borrado";
     case "restaurar": return `Restaurar ${cuantos}`;
+    case "vaciar": return elementos.length ? `Eliminar para siempre ${cuantos}` : "Vaciar la papelera del explorador";
     default: return "Usar el explorador";
   }
 }

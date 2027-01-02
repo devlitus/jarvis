@@ -3,7 +3,7 @@
  *
  * La página envía rutas relativas, y la raíz que está mostrando. Nada sale de ella, ni por enlaces; nunca se sobrescribe, y
  * borrar es siempre mandar a la papelera de Windows: si algo no cabe en ella o su unidad no la tiene, no se borra. Lo que se
- * borra aquí queda anotado para poder restaurarlo (papelera.ts).
+ * borra aquí queda anotado para poder restaurarlo (papelera.ts). Solo «vaciar» elimina para siempre, y únicamente lo anotado.
  *
  * Claude lo maneja con la herramienta «explorador» (escritorio.ts), que acaba en «manejar», con las mismas comprobaciones que la
  * página. Qué se consulta lo decide mcp.ts, que lee las peticiones con «leerEntrada»: la misma lectura que se usa aquí.
@@ -65,7 +65,7 @@ export function leerEntrada(entrada: any, raiz: string): Peticion {
   if ((accion === "crear_carpeta" || accion === "crear_archivo" || accion === "renombrar") && !nombreValido(nombre)) throw new Rechazo("Ese nombre no es válido en Windows");
   return {
     accion, nombre, ruta: relativaDe(ruta, raiz), destino: traslada ? relativaDe(destino!, raiz) : "",
-    elementos: accion === "restaurar" ? elementos : elementos.map(e => relativaDe(e, raiz)), // al restaurar son identificadores
+    elementos: accion === "restaurar" || accion === "vaciar" ? elementos : elementos.map(e => relativaDe(e, raiz)), // en esas dos son identificadores
   };
 }
 /** La carpeta real, resueltos los enlaces, si sigue dentro de la raíz. */
@@ -415,8 +415,11 @@ export async function adjuntar(raiz: string, relativa: unknown, adjuntos: Adjunt
 }
 
 /* ---------- Manejo por Claude ---------- */
-/** Lo que el panel debe enseñar: la carpeta, relativa; lo elegido en ella, y las rutas de lo que se acaba de borrar. */
-export type Vista = { raiz: string; ruta: string; elegidos: string[]; borrados?: string[] };
+/**
+ * Lo que el panel debe enseñar: la carpeta, relativa; lo elegido en ella, y las rutas de lo que se acaba de borrar. Con
+ * «vaciada», solo que se ha vaciado la papelera: ni la carpeta ni la selección cambian.
+ */
+export type Vista = { raiz: string; ruta: string; elegidos: string[]; borrados?: string[]; vaciada?: boolean };
 const MAXIMO_CONTADOS = 200;
 const padreDe = (r: string) => r.split("/").slice(0, -1).join("/");
 const nombreDe = (r: string) => r.split("/").at(-1)!;
@@ -485,6 +488,8 @@ async function borrarViendo(raiz: string, elementos: string[], seguir: (vista: V
   if (borrados.length) seguir({ raiz, ruta: carpeta, elegidos: suyas.filter(r => !borrados.includes(r)).map(nombreDe), borrados });
   return contar("Borrados (a la papelera)", resultado);
 }
+/** Estaba dentro de la carpeta de trabajo: solo eso restaura o elimina Claude. «base» es la ruta real de la carpeta. */
+const estabaDentro = (base: string, { original }: papelera.Borrado) => dentro(original, base) && relative(base, original) !== "";
 /** Solo lo que estaba dentro de la carpeta de trabajo. */
 async function papeleraDe(raiz: string, registro: string) {
   const base = await realpath(raiz);
@@ -501,7 +506,7 @@ async function restaurarDe(raiz: string, ids: string[], seguir: (vista: Vista) =
   for (const id of lista(ids)) {
     const suyos = anotados.filter(e => e.id === id);
     if (!suyos.length) errores.push("Ya no está en la lista de lo borrado");
-    else if (!suyos.every(e => dentro(e.original, base) && relative(base, e.original))) errores.push("No estaba dentro de la carpeta de trabajo");
+    else if (!suyos.every(e => estabaDentro(base, e))) errores.push("No estaba dentro de la carpeta de trabajo");
     else if (suyos.some(e => relative(base, e.original).split(sep).some(p => p.startsWith("."))))
       errores.push(`«${suyos[0].nombre}»: es configuración, que lo restaure el usuario desde la papelera`);
     else aceptados.push(...suyos);
@@ -516,6 +521,29 @@ async function restaurarDe(raiz: string, ids: string[], seguir: (vista: Vista) =
   }
   return contar("Restaurados", { ...resultado, errores: [...errores, ...resultado.errores] });
 }
+/** Sin identificadores, todo lo que enseña «papeleraDe»; con ellos, solo esos. */
+async function vaciarDe(raiz: string, pedidos: string[], seguir: (vista: Vista) => void, registro: string) {
+  const base = await realpath(raiz);
+  if (!pedidos.length) await papelera.listar(registro); // quita antes lo que ya no está en la papelera
+  const anotados = await papelera.leer(registro), errores: string[] = [], avisos: string[] = [];
+  const ids = !pedidos.length ? anotados.filter(e => estabaDentro(base, e)).map(e => e.id) : [...new Set(pedidos)].filter(id => {
+    const suyos = anotados.filter(e => e.id === id);
+    if (!suyos.length) errores.push("Ya no está en la lista de lo borrado");
+    else if (!suyos.every(e => estabaDentro(base, e))) errores.push("No estaba dentro de la carpeta de trabajo");
+    else return true;
+    return false;
+  });
+  if (!ids.length && !errores.length) return "La papelera ya está vacía.";
+  let hechos = 0;
+  for (let i = 0; i < ids.length; i += MAXIMO_ELEMENTOS) {
+    const r = await papelera.vaciar(registro, ids.slice(i, i + MAXIMO_ELEMENTOS));
+    hechos += r.hechos;
+    errores.push(...r.errores);
+    avisos.push(...r.avisos);
+  }
+  if (hechos) seguir({ raiz, ruta: "", elegidos: [], vaciada: true });
+  return contar("Eliminados para siempre", { hechos, errores, avisos });
+}
 async function actuar(
   { accion, ruta, elementos, destino, nombre }: Peticion, raiz: string, seguir: (vista: Vista) => void,
   registro: string, reciclar: typeof borrarRutas, con: (ruta: string) => Promise<unknown>,
@@ -525,6 +553,7 @@ async function actuar(
   if (accion === "borrar") return borrarViendo(raiz, elementos, seguir, registro, reciclar);
   if (accion === "papelera") return papeleraDe(raiz, registro);
   if (accion === "restaurar") return restaurarDe(raiz, elementos, seguir, registro);
+  if (accion === "vaciar") return vaciarDe(raiz, elementos, seguir, registro);
   if (accion === "crear_carpeta" || accion === "crear_archivo") {
     await (accion === "crear_carpeta" ? crearCarpeta : crearArchivo)(raiz, ruta, nombre);
     seguir({ raiz, ruta: await comoEsta(raiz, ruta), elegidos: [nombre] });
@@ -565,9 +594,10 @@ export async function atender(accion: string, datos: any, actual: string, adjunt
     if (accion === "copiar") return await copiar(actual, datos.rutas, datos.destino);
     if (accion === "mover") return await mover(actual, datos.rutas, datos.destino);
     if (accion === "borrar") return await borrar(actual, datos.rutas, registro);
-    // Lo borrado no depende de la carpeta abierta: se ve y se restaura desde cualquiera.
+    // Lo borrado no depende de la carpeta abierta: se ve, se restaura y se elimina desde cualquiera.
     if (accion === "papelera") return await papelera.listar(registro);
     if (accion === "restaurar") return await papelera.restaurar(registro, datos.ids);
+    if (accion === "vaciar") return await papelera.vaciar(registro, datos.ids); // solo los que la página tenía a la vista
   } catch (e) { throw new Rechazo(motivo(e)); }
   throw new Rechazo("Acción desconocida");
 }

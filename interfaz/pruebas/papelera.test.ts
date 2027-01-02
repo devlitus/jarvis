@@ -193,6 +193,102 @@ describe("restaurar", () => {
   });
 });
 
+describe("vaciar", () => {
+  const quedan = (entradas: p.Borrado[]) => entradas.map(e => [existsSync(e.destino), existsSync(p.fichaDe(e.destino))]);
+  const ida = [false, false], intacta = [true, true];
+  test("elimina archivos y carpetas con contenido, y solo lo pedido", async () => {
+    const { r, registro, entradas, ids } = await preparar({ "a.txt": "a", "c/d/x": "x", "b.txt": "b" }, ["a.txt", "c", "b.txt"]);
+    assert.deepEqual(await p.vaciar(registro, ids.slice(0, 2)), { hechos: 2, errores: [], avisos: [] });
+    assert.deepEqual(quedan(entradas), [ida, ida, intacta]);
+    assert.deepEqual(leerRegistro(registro).map(e => e.nombre), ["b.txt"]);
+    assert.deepEqual(readdirSync(r), []);
+  });
+  test("una unión se quita sin tocar lo que hay al otro lado", async () => {
+    const fuera = raiz({ "intacto.txt": "sigue", "sub/otro": "o" });
+    const { registro, entradas, ids } = await preparar({ "c/x": "x", "d/y": "y" }, ["c", "d"]);
+    symlinkSync(fuera, join(entradas[0].destino, "union"), "junction"); // dentro de lo borrado
+    rmSync(entradas[1].destino, { recursive: true });
+    symlinkSync(fuera, entradas[1].destino, "junction"); // lo borrado es la propia unión
+    assert.deepEqual(await p.vaciar(registro, ids), { hechos: 2, errores: [], avisos: [] });
+    assert.deepEqual(quedan(entradas), [ida, ida]);
+    assert.deepEqual([leer(fuera, "intacto.txt"), leer(fuera, "sub/otro")], ["sigue", "o"]);
+  });
+  test("lo que no cuadra no se elimina y se informa", async () => {
+    const caso = await preparar({ "a.txt": "a" }, ["a.txt"]), { destino } = caso.entradas[0], $i = p.fichaDe(destino);
+    const niega = async (porque: RegExp) => {
+      const { hechos, errores } = await p.vaciar(caso.registro, caso.ids);
+      assert.equal(hechos, 0);
+      assert.match(errores[0], porque);
+      assert.equal(existsSync(destino), true);
+      assert.equal(leerRegistro(caso.registro).length, 1);
+    };
+    writeFileSync($i, ficha(join(caso.r, "otro.txt")));
+    await niega(/es otra cosa: no lo elimino/);
+    rmSync($i);
+    await niega(/Falta su ficha en la papelera: no lo elimino/);
+  });
+  test("un destino con forma ajena a la papelera no se elimina", async () => {
+    const caso = await preparar({ "a.txt": "a" }, ["a.txt"]);
+    const ajeno = raiz({ "importante.txt": "no", "$RABC123/dentro.txt": "no" });
+    for (const destino of [ajeno, join(ajeno, "importante.txt"), join(ajeno, "$RABC123"), join(BIN, "$RABC123", "..", "..")]) {
+      writeFileSync(caso.registro, JSON.stringify([{ ...caso.entradas[0], destino }]));
+      const { hechos, errores } = await p.vaciar(caso.registro, caso.ids);
+      assert.equal(hechos, 0, destino);
+      assert.match(errores[0], /no señala a la papelera de Windows: no lo elimino/, destino);
+    }
+    assert.deepEqual([leer(ajeno, "importante.txt"), leer(ajeno, "$RABC123/dentro.txt")], ["no", "no"]);
+  });
+  test("si falla el contenido, se conservan su ficha y su entrada; cada uno va por separado", async () => {
+    const { registro, entradas, ids } = await preparar({ "a.txt": "a", "c/x": "x", "b.txt": "b" }, ["a.txt", "c", "b.txt"]);
+    const { hechos, errores } = await p.vaciar(registro, ids, undefined, async destino => {
+      if (destino !== entradas[2].destino) throw Object.assign(new Error(), { code: "EBUSY" });
+      rmSync(destino);
+    });
+    assert.equal(hechos, 1);
+    assert.deepEqual(errores, ["«a.txt»: Está en uso", "«c»: Está en uso: puede haberse eliminado en parte"]);
+    assert.deepEqual(quedan(entradas), [intacta, intacta, ida]);
+    assert.deepEqual(leerRegistro(registro).map(e => e.nombre), ["a.txt", "c"]);
+  });
+  test("si solo falla la ficha, está eliminado y avisa", async () => {
+    const { registro, entradas, ids } = await preparar({ "a.txt": "a" }, ["a.txt"]);
+    const { hechos, errores, avisos } = await p.vaciar(registro, ids, async () => { throw Object.assign(new Error(), { code: "EPERM" }); });
+    assert.deepEqual([hechos, errores, existsSync(entradas[0].destino)], [1, [], false]);
+    assert.match(avisos[0], /eliminado, pero su ficha sigue en la papelera/);
+    assert.deepEqual(leerRegistro(registro), []);
+  });
+  test("lo que ya no está sale del registro sin contar ni ser un error", async () => {
+    const { registro, entradas, ids } = await preparar({ "a.txt": "a", "b.txt": "b" }, ["a.txt", "b.txt"]);
+    rmSync(entradas[0].destino);
+    assert.deepEqual(await p.vaciar(registro, [...ids, randomUUID()]), { hechos: 1, errores: [], avisos: [] });
+    assert.deepEqual(leerRegistro(registro), []);
+    assert.deepEqual(await p.vaciar(registro, ids), { hechos: 0, errores: [], avisos: [] });
+  });
+  test("rechaza identificadores no válidos", async () => {
+    const registro = registroNuevo();
+    for (const ids of [undefined, "a", [], [5], [""], ["x".repeat(65)], [null], Array(x.MAXIMO_ELEMENTOS + 1).fill("a")])
+      await assert.rejects(p.vaciar(registro, ids), /No hay nada que eliminar, o la petición no es válida/);
+  });
+  test("se pide por atender(), con la carpeta de trabajo de siempre, y solo los que se envían", async () => {
+    const { r, registro, entradas, ids } = await preparar({ "a.txt": "a", "b.txt": "b" }, ["a.txt", "b.txt"]), adjuntos = new Adjuntos(join(BASE, "adjuntos"));
+    const otra = raiz();
+    await assert.rejects(x.atender("vaciar", { raiz: otra, ids }, r, adjuntos, registro), /ha cambiado/);
+    await assert.rejects(x.atender("vaciar", { raiz: r }, r, adjuntos, registro), /no es válida/);
+    assert.deepEqual(quedan(entradas), [intacta, intacta]);
+    assert.equal((await x.atender("vaciar", { raiz: otra, ids: ids.slice(1) }, otra, adjuntos, registro) as any).hechos, 1);
+    assert.deepEqual(quedan(entradas), [intacta, ida]);
+  });
+  test("Claude vacía más de los que caben en una petición", async () => {
+    const r = raiz(), registro = registroNuevo(), cuantos = x.MAXIMO_ELEMENTOS + 5;
+    // Todas anotan lo mismo: la primera lo elimina y las demás ya no lo encuentran, así que salen sin contar.
+    const { entradas } = await preparar({ "z.txt": "z" }, ["z.txt"]), original = join(r, "z.txt");
+    writeFileSync(p.fichaDe(entradas[0].destino), ficha(original));
+    mkdirSync(dirname(registro), { recursive: true });
+    writeFileSync(registro, JSON.stringify(Array.from({ length: cuantos }, () => ({ ...entradas[0], id: randomUUID(), original }))));
+    assert.equal(await x.manejar({ accion: "vaciar", elementos: [] }, r, () => {}, registro), "Eliminados para siempre: 1.");
+    assert.deepEqual([leerRegistro(registro), existsSync(entradas[0].destino)], [[], false]);
+  });
+});
+
 describe("lo que se anota al borrar", () => {
   test("«borrados» son solo los que se han ido, como se pidieron", async () => {
     const r = raiz({ "sub/a.txt": "a", "sub/b.txt": "b" }), registro = registroNuevo();

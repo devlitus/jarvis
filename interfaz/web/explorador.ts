@@ -3,7 +3,7 @@
  * decide el servidor (explorador.ts). Las rutas son relativas a la carpeta y llevan la raíz que se está mostrando.
  */
 import { traer } from "./archivos.ts";
-import { actualizarPapelera, conectar, echar, retenerPapelera, type Saliente } from "./papelera.ts";
+import { actualizarPapelera, conectar, echar, retenerPapelera, vaciarPapelera, type Saliente } from "./papelera.ts";
 
 type Elemento = { nombre: string; carpeta: boolean; enlace: boolean; fuera: boolean; tamano: number | null; fecha: number | null };
 type Accion = "abrir" | "charla" | "copiar" | "mover" | "renombrar" | "borrar" | "nueva" | "archivo" | "pegar";
@@ -132,9 +132,10 @@ function elegirPendiente() {
 }
 /**
  * El panel sigue lo que Claude hace con el explorador (../explorador.ts, «manejar»). Si se está escribiendo un nombre, no se
- * interrumpe. Lo borrado vuela a la papelera como al borrarlo aquí.
+ * interrumpe. Lo borrado vuela a la papelera como al borrarlo aquí, y al vaciarla se ve sin tocar la carpeta ni la selección.
  */
-export function seguir(vista: { raiz: string; ruta: string; elegidos: string[]; borrados?: string[] }) {
+export function seguir(vista: { raiz: string; ruta: string; elegidos: string[]; borrados?: string[]; vaciada?: boolean }) {
+  if (vista.vaciada) { vaciarPapelera(); return void actualizarPapelera(); }
   if (vista.raiz !== raiz || editando) return;
   // Antes de pedir la lista: después, las filas ya no están.
   const idos = (vista.borrados ?? []).filter(r => r.split("/").slice(0, -1).join("/") === ruta).map(r => r.split("/").at(-1)!);

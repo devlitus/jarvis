@@ -1,7 +1,8 @@
 /**
  * La papelera holográfica de la interfaz ampliada, de pie entre el explorador y la base de la figura. Al borrar, cada archivo
  * sale de su fila, describe un arco y cae dentro. Al pulsarla, una placa enseña lo borrado desde el explorador y deja
- * restaurarlo; lo que se puede hacer lo decide el servidor (../papelera.ts).
+ * restaurarlo o vaciarla; lo que se puede hacer lo decide el servidor (../papelera.ts). Al vaciarla, las hojas se deshacen en
+ * partículas de luz que suben por la boca y se apagan.
  *
  * Se dibuja en 2D. El cristal va en un lienzo pequeño, que solo se repinta cuando cambia algo; el arco, en otro a toda la
  * ventana que existe únicamente mientras hay fichas en el aire. En reposo y con la página oculta no queda nada programado.
@@ -26,6 +27,8 @@ const FPS = 60;
 const VUELO_MS = 1000, ESCALON_MS = 120, DESTELLO_MS = 360, FUNDIDO_MS = 600;
 const EN_EL_AIRE = 6, EN_EL_MONTON = 6; // fichas volando a la vez y hojas que llegan a verse
 const DESPRENDE = .18, CAE = .74; // partes del vuelo: se suelta de la lista, va por el arco y entra
+const VACIADO_MS = 1200, ESCALON_VACIADO_MS = 70, CHISPAS = 34; // por hoja
+const TANDA = 2000; // lo más que el servidor admite en una petición
 const PROPORCION = .79; // ancho entre alto
 const VUELTA = Math.PI * 2;
 const DOC = "M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6";
@@ -53,6 +56,13 @@ caja.append(lienzo, rotulo, boton);
 // Fuera de «placas.ts»: no cuenta en la disposición y solo se ve al pedirla.
 const placa = nodo("section", "pieza placa-papelera"), dentro = nodo("div", "dentro");
 const titulo = nodo("h2", "", "Papelera"), filas = nodo("ul", "borrados"), nota = nodo("p", "nota-borrados", "Solo lo borrado desde este explorador."), motivo = nodo("p", "motivo");
+// Al pie: vaciar, con la confirmación en la propia placa.
+const pie = nodo("div", "pie-borrados"), vaciador = nodo("button", "", "Vaciar"), pregunta = nodo("p"), si = nodo("button", "si", "Eliminar"), no = nodo("button", "", "Cancelar");
+vaciador.type = si.type = no.type = "button";
+pregunta.id = "pregunta-vaciar";
+no.setAttribute("aria-describedby", pregunta.id);
+pie.append(vaciador, pregunta, si, no);
+pie.hidden = true;
 placa.id = "placa-papelera";
 placa.dataset.placa = "borrados";
 titulo.id = "titulo-papelera";
@@ -60,7 +70,7 @@ placa.setAttribute("aria-labelledby", titulo.id);
 filas.setAttribute("aria-label", "Lo borrado");
 motivo.setAttribute("role", "alert");
 placa.hidden = motivo.hidden = nota.hidden = true;
-dentro.append(titulo, filas, nota, motivo);
+dentro.append(titulo, filas, nota, motivo, pie);
 placa.append(dentro);
 // Junto al explorador, para que el tabulador pase de uno a otra.
 explorador.after(caja, placa);
@@ -71,6 +81,8 @@ let total = 0;
 const monton: { icono: string; desde: number }[] = [];
 let destello = -Infinity;
 let trayecto: HTMLCanvasElement | undefined;
+/** El vaciado en marcha, con las hojas que había en el montón. */
+let vaciado: { desde: number; dura: number; hojas: { icono: string }[] } | undefined;
 
 /** Medidas en píxeles de la página. «cx» y «suelo», respecto a «.app»; «ancho» 0, no cabe. */
 let ancho = 0, alto = 0, cx = 0, suelo = 0;
@@ -102,7 +114,7 @@ function situar() {
     }
   }
   caja.hidden = !ancho;
-  if (!ancho) return cerrar();
+  if (!ancho) { acabarVaciado(); return cerrar(); }
   const estilo = getComputedStyle(app);
   [luz, texto, fondo] = ["--luz", "--texto", "--fondo"].map(v => estilo.getPropertyValue(v).trim());
   caja.style.left = `${cx}px`;
@@ -347,16 +359,73 @@ function trayectoria(v: Vuelo, p: number, m: Medidas) {
   return { x: curva(inicio, mezcla(inicio, x1, .45), x1, x1), y: curva(salida, cima, Math.max(40, y1 - alto * .8), y1), w, h, giro: -.06 * u + Math.sin(Math.PI * t) * .5, desplegada: 0 };
 }
 
+/* ---------- Vaciado ---------- */
+/** Lo que lleva deshecho la hoja «i», de 0 a 1. Empiezan escalonadas y acaban juntas; sin movimiento, todas a la vez. */
+function deshecho(i: number, ahora: number) {
+  const { desde, dura, hojas } = vaciado!;
+  if (quieto.matches) return limitar((ahora - desde) / dura);
+  return limitar((ahora - desde - i * ESCALON_VACIADO_MS) / (dura - (hojas.length - 1) * ESCALON_VACIADO_MS));
+}
+/** Las hojas se consumen de arriba abajo, con un filo de luz; sin movimiento, solo se funden. */
+function consumir(g: CanvasRenderingContext2D, m: Medidas, ahora: number) {
+  const w = m.hoja * .78, h = m.hoja;
+  vaciado!.hojas.forEach((hoja, i) => {
+    const p = deshecho(i, ahora), corte = -h / 2 + h * limitar(p / .55), { x, y, giro } = hueco(i, m);
+    if (p >= (quieto.matches ? 1 : .55)) return;
+    g.save();
+    g.translate(x, y);
+    g.rotate(giro);
+    if (quieto.matches) ficha(g, w, h, hoja.icono, 1 - p);
+    else {
+      g.save();
+      g.beginPath(); g.rect(-w, p ? corte : -h, w * 2, h * 2); g.clip();
+      ficha(g, w, h, hoja.icono, 1);
+      g.restore();
+      if (p) {
+        g.fillStyle = texto;
+        g.shadowColor = luz;
+        g.shadowBlur = 10;
+        g.fillRect(-w / 2, corte - .8, w, 1.6);
+      }
+    }
+    g.restore();
+  });
+}
+/** Lo que se desprende de cada hoja a la altura del filo: sube, sale por la boca y se apaga. */
+function chispas(g: CanvasRenderingContext2D, m: Medidas, ahora: number) {
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  vaciado!.hojas.forEach((_, i) => {
+    const p = deshecho(i, ahora), { x, y, giro } = hueco(i, m), c = Math.cos(giro), s = Math.sin(giro);
+    for (let k = 0; k < CHISPAS; k++) {
+      const n = i * 97 + k, v = azar(n + .3), nace = v * .55, t = (p - nace) / (1 - nace);
+      if (t <= 0 || t >= 1) continue;
+      const lx = (azar(n) - .5) * m.hoja * .78, ly = (v - .5) * m.hoja, x0 = x + lx * c - ly * s, y0 = y + lx * s + ly * c;
+      const px = mezcla(x0, x0 * .5 + (azar(n + .5) - .5) * m.rx, suave(t)) + Math.sin(t * 6 + n) * ancho * .035;
+      const py = mezcla(y0, m.boca - alto * (.2 + .8 * azar(n + .7)), t * (.4 + .6 * t));
+      const alfa = Math.min(1, t * 8) * (1 - t * t), radio = ancho * (.008 + .012 * azar(n + .9));
+      g.fillStyle = luz;
+      g.globalAlpha = alfa * .35;
+      g.beginPath(); g.arc(px, py, radio * 2.8, 0, VUELTA); g.fill();
+      g.fillStyle = texto;
+      g.globalAlpha = alfa;
+      g.beginPath(); g.arc(px, py, radio, 0, VUELTA); g.fill();
+    }
+  });
+  g.restore();
+}
+
 function pintar(ahora: number) {
   if (!ancho) return;
-  const m = medidas(), w = Math.ceil(ancho * 1.8), arriba = Math.ceil(alto + m.hoja * 1.4), abajo = Math.ceil(ancho * .2);
+  const enPolvo = vaciado && !quieto.matches; // las partículas suben más que el lienzo de siempre: se amplía mientras duran
+  const m = medidas(), w = Math.ceil(ancho * 1.8), arriba = Math.ceil(enPolvo ? alto * 2.1 : alto + m.hoja * 1.4), abajo = Math.ceil(ancho * .2);
   lienzo.style.width = `${w}px`;
   lienzo.style.height = `${arriba + abajo}px`;
   lienzo.style.left = `${-w / 2}px`;
   lienzo.style.top = `${-arriba}px`;
   const g = preparar(lienzo, w, arriba + abajo);
   g.translate(w / 2, arriba);
-  const brillo = quieto.matches ? 0 : 1 - limitar((ahora - destello) / DESTELLO_MS);
+  const brillo = quieto.matches ? 0 : Math.max(1 - limitar((ahora - destello) / DESTELLO_MS), vaciado ? Math.sin(Math.PI * limitar((ahora - vaciado.desde) / vaciado.dura)) : 0);
   enElSuelo(g, m, brillo);
   detras(g, m);
   // Lo de dentro y lo que está entrando, sin salirse por los lados.
@@ -364,6 +433,7 @@ function pintar(ahora: number) {
   const interior = pared(m, false);
   interior.rect(-m.rx, m.boca - m.hoja * 1.4, m.rx * 2, m.hoja * 1.4);
   g.clip(interior);
+  if (vaciado) consumir(g, m, ahora);
   monton.forEach((hoja, i) => {
     const { x, y, giro } = hueco(i, m);
     g.save();
@@ -384,6 +454,7 @@ function pintar(ahora: number) {
   }
   g.restore();
   delante(g, m, brillo);
+  if (enPolvo) chispas(g, m, ahora);
 
   // El arco, por encima de todo: hasta la boca, la ficha no tiene nada delante.
   const enArco = vuelos.filter(v => (ahora - v.desde) / VUELO_MS < CAE);
@@ -413,8 +484,15 @@ function guardar(icono: string, ahora: number) {
   if (monton.length < EN_EL_MONTON) monton.push({ icono, desde: ahora });
   else monton[EN_EL_MONTON - 1] = { icono, desde: ahora };
 }
-/** Da por llegados los vuelos terminados, o todos. */
+function acabarVaciado() {
+  if (!vaciado) return;
+  vaciado = undefined;
+  caja.classList.remove("vaciando");
+  queueMicrotask(reflejar); // después de este cuadro
+}
+/** Da por llegados los vuelos terminados, o todos; y por hecho el vaciado, si ha acabado. */
 function asentar(ahora: number, todos = false) {
+  if (vaciado && (todos || ahora - vaciado.desde >= vaciado.dura)) acabarVaciado();
   const llegados = vuelos.filter(v => todos || ahora - v.desde >= VUELO_MS);
   if (llegados.length) {
     vuelos = vuelos.filter(v => !llegados.includes(v));
@@ -427,7 +505,7 @@ function asentar(ahora: number, todos = false) {
 }
 
 let pedido = 0, ultimo = 0, visible = !document.hidden;
-const animando = (ahora: number) => vuelos.length > 0 || (!quieto.matches && ahora - destello < DESTELLO_MS) || (quieto.matches && monton.some(h => ahora - h.desde < FUNDIDO_MS));
+const animando = (ahora: number) => vaciado !== undefined || vuelos.length > 0 ||(!quieto.matches && ahora - destello < DESTELLO_MS) || (quieto.matches && monton.some(h => ahora - h.desde < FUNDIDO_MS));
 function cuadro(ahora: number) {
   if (ahora - ultimo < 1000 / FPS - 2) return void (pedido = requestAnimationFrame(cuadro));
   ultimo = ahora;
@@ -460,6 +538,17 @@ export function echar(salientes: Saliente[]) {
   anotar();
   repintar();
 }
+/**
+ * El servidor confirma que se ha vaciado, del todo o en parte: lo que había en el montón se deshace, y al terminar el dibujo
+ * se iguala a la lista. Sin sitio o sin ventana a la vista, se iguala sin más.
+ */
+export function vaciarPapelera() {
+  rehacer = true;
+  if (!ancho || !visible || !monton.length) return;
+  vaciado = { desde: performance.now(), dura: quieto.matches ? FUNDIDO_MS : VACIADO_MS, hojas: monton.splice(0) };
+  caja.classList.add("vaciando");
+  repintar();
+}
 /** Lo que hay dentro, del más antiguo al más reciente. */
 function ponerContenido(cuantos: number, iconos: string[]) {
   destello = -Infinity;
@@ -483,14 +572,17 @@ export function animarPapelera(si: boolean) {
 let origen: Explorador;
 let borrados: Borrado[] = [], huella = "", turno = 0, retenidas = 0;
 let porReflejar = false; // ha llegado una lista que el dibujo aún no recoge
-let restaurando = false;
+let rehacer = false; // tras un vaciado, el montón se rehace aunque la cuenta coincida
+let restaurando = false, vaciando = false;
+let porEliminar: string[] | undefined; // lo que se está preguntando si eliminar: lo que había a la vista
 
 export function conectar(explorador: Explorador) { origen = explorador; }
-/** El dibujo se iguala a la lista, pero no en mitad de un borrado ni de un vuelo, que ya lo van contando. */
+/** El dibujo se iguala a la lista, pero no en mitad de un borrado, de un vuelo ni de un vaciado, que ya lo van contando. */
 function reflejar() {
-  if (!porReflejar || retenidas || vuelos.length || enReserva.length) return;
+  if (!porReflejar || retenidas || vuelos.length || enReserva.length || vaciado) return;
   porReflejar = false;
-  if (borrados.length === total) return;
+  if (!rehacer && borrados.length === total) return;
+  rehacer = false;
   ponerContenido(borrados.length, borrados.slice(0, EN_EL_MONTON).reverse().map(b => origen.icono(b).querySelector("path")!.getAttribute("d")!));
 }
 /** Se llama mientras se borra: lo nuevo no debe contarse antes de que llegue volando. Devuelve cómo soltarla. */
@@ -526,7 +618,7 @@ function fila(b: Borrado) {
   lugar.append(nodo("bdi", "", b.lugar)); // se recorta por delante: lo que distingue está al final
   restaurar.type = "button";
   restaurar.ariaLabel = `Restaurar ${b.nombre}`;
-  restaurar.disabled = restaurando;
+  restaurar.disabled = restaurando || vaciando;
   restaurar.onclick = () => recuperar(b.id);
   li.append(origen.icono(b), nombre, cuando, restaurar, lugar, nodo("small", "peso", b.tamano === null ? "" : origen.medir(b.tamano)));
   return li;
@@ -539,17 +631,69 @@ function pintarLista() {
   filas.dataset.vacio = "La papelera está vacía.";
   filas.scrollTop = arriba;
   if (conFoco && !placa.hidden) botonDe([...filas.children].find(li => (li as HTMLElement).dataset.id === conFoco))?.focus({ preventScroll: true });
+  // Si la lista ya no es la que se estaba viendo al preguntar, la pregunta no vale.
+  if (porEliminar && porEliminar.join() !== borrados.map(b => b.id).join()) retirarPregunta();
+  else marcarMandos();
+}
+/** Los botones, según lo que se esté haciendo. */
+function marcarMandos() {
+  const ocupada = restaurando || vaciando;
+  for (const b of filas.querySelectorAll("button")) b.disabled = ocupada;
+  pie.hidden = !borrados.length;
+  vaciador.hidden = porEliminar !== undefined;
+  pregunta.hidden = si.hidden = no.hidden = !vaciador.hidden;
+  vaciador.disabled = ocupada;
+  vaciador.textContent = vaciando ? "Vaciando…" : "Vaciar";
+}
+function preguntar() {
+  porEliminar = borrados.map(b => b.id);
+  pregunta.textContent = `¿Eliminar ${porEliminar.length === 1 ? "1 elemento" : `${porEliminar.length} elementos`} para siempre?`;
+  avisar();
+  marcarMandos();
+  no.focus({ preventScroll: true });
+}
+function retirarPregunta() {
+  const conFoco = document.activeElement === si || document.activeElement === no;
+  porEliminar = undefined;
+  marcarMandos();
+  if (conFoco && !placa.hidden) (pie.hidden ? boton : vaciador).focus({ preventScroll: true });
+}
+/** Elimina lo que se ha confirmado, por tandas si es mucho. */
+async function eliminar() {
+  const ids = porEliminar;
+  if (!ids || restaurando || vaciando) return;
+  const conFoco = placa.contains(document.activeElement);
+  const soltar = retenerPapelera(); // una lista que llegue antes que la respuesta no debe adelantarse a la animación
+  vaciando = true;
+  porEliminar = undefined;
+  marcarMandos();
+  const fallos: string[] = [];
+  let hechos = 0;
+  for (let i = 0; i < ids.length; i += TANDA) {
+    const r = await origen.pedir("vaciar", { ids: ids.slice(i, i + TANDA) });
+    if (r.error) { fallos.push(r.error); break; }
+    hechos += r.hechos;
+    fallos.push(...r.errores, ...r.avisos);
+  }
+  if (hechos) vaciarPapelera();
+  soltar();
+  await actualizarPapelera();
+  vaciando = false;
+  marcarMandos();
+  avisar(fallos.join(" · "));
+  if (conFoco && !placa.hidden) (pie.hidden ? boton : vaciador).focus({ preventScroll: true });
 }
 async function recuperar(id: string) {
-  if (restaurando) return;
+  if (restaurando || vaciando) return;
   const sitio = borrados.findIndex(b => b.id === id), conFoco = placa.contains(document.activeElement);
   restaurando = true;
+  porEliminar = undefined;
   avisar();
-  for (const b of filas.querySelectorAll("button")) b.disabled = true;
+  marcarMandos();
   const r = await origen.pedir("restaurar", { ids: [id] });
   await actualizarPapelera();
   restaurando = false;
-  for (const b of filas.querySelectorAll("button")) b.disabled = false;
+  marcarMandos();
   avisar(r.error ?? [...r.errores ?? [], ...r.avisos ?? []].join(" · "));
   if (r.hechos) origen.alRestaurar();
   // Con el teclado, se sigue en la lista.
@@ -582,15 +726,20 @@ function cerrar(devolver = false) {
   const conFoco = placa.contains(document.activeElement);
   placa.hidden = true;
   boton.ariaExpanded = "false";
+  porEliminar = undefined;
   if (devolver && conFoco) boton.focus({ preventScroll: true });
 }
 boton.onclick = () => placa.hidden ? abrir() : cerrar(true);
-// En la fase de captura y antes que nadie: Esc cierra la placa sin callar la voz ni rechazar un permiso.
+vaciador.onclick = preguntar;
+no.onclick = retirarPregunta;
+si.onclick = eliminar;
+// En la fase de captura y antes que nadie: Esc retira la pregunta o cierra la placa sin callar la voz ni rechazar un permiso.
 addEventListener("keydown", e => {
   if (e.key !== "Escape" || placa.hidden) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  cerrar(true);
+  if (porEliminar) retirarPregunta();
+  else cerrar(true);
 }, true);
 addEventListener("pointerdown", e => { if (!placa.contains(e.target as Node) && e.target !== boton) cerrar(); }, true);
 new MutationObserver(() => { if (aviso.classList.contains("visible")) cerrar(); }).observe(aviso, { attributeFilter: ["class"] });

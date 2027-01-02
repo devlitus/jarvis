@@ -1,8 +1,9 @@
 /**
- * Lo que el explorador ha mandado a la papelera de Windows: un registro para enseñarlo y devolverlo a su sitio.
+ * Lo que el explorador ha mandado a la papelera de Windows: un registro para enseñarlo, devolverlo a su sitio o eliminarlo.
  *
- * La página solo envía identificadores; las rutas salen del registro. Antes de restaurar se comprueba que lo que hay en la
- * papelera sigue siendo lo anotado, y nunca se sobrescribe. Aquí no se borra nada salvo la ficha de lo ya restaurado.
+ * La página solo envía identificadores; las rutas salen del registro. Antes de restaurar o de eliminar se comprueba que lo que
+ * hay en la papelera sigue siendo lo anotado, y restaurar nunca sobrescribe. Al vaciar se elimina para siempre solo lo anotado
+ * aquí: el resto de la papelera de Windows no se toca.
  */
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, parse } from "node:path";
@@ -67,7 +68,7 @@ async function desaparecido(destino: string) {
   catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" && await lstat(parse(destino).root).then(() => true, () => false); }
 }
 
-/* ---------- Listar y restaurar ---------- */
+/* ---------- Listar, restaurar y vaciar ---------- */
 /** De lo más reciente a lo más antiguo. Lo vaciado o restaurado desde Windows sale del registro. */
 export function listar(registro: string) {
   return enSerie(async () => {
@@ -81,25 +82,34 @@ export function listar(registro: string) {
     };
   });
 }
-/** Todo lo que tiene que cumplirse antes de mover nada. */
-async function comprobar({ nombre, original, destino }: Borrado) {
-  if (!DENTRO.test(destino)) throw new Rechazo("El registro no señala a la papelera de Windows: no lo restauro");
+/** Que lo que hay en la papelera es lo anotado. «accion» completa el motivo: «no lo restauro», «no lo elimino». */
+async function identificar({ original, destino }: Borrado, accion: string) {
+  if (!DENTRO.test(destino)) throw new Rechazo(`El registro no señala a la papelera de Windows: no lo ${accion}`);
   if (!await existe(destino)) throw new Rechazo("Ya no está en la papelera");
-  const datos = await readFile(fichaDe(destino)).catch(e => { if (e.code === "ENOENT") throw new Rechazo("Falta su ficha en la papelera: no lo restauro"); throw e; });
+  const datos = await readFile(fichaDe(destino)).catch(e => { if (e.code === "ENOENT") throw new Rechazo(`Falta su ficha en la papelera: no lo ${accion}`); throw e; });
   // Windows puede reutilizar el nombre $R: la ficha dice si sigue siendo lo mismo.
-  if (leerFicha(datos)?.toLowerCase() !== original.toLowerCase()) throw new Rechazo("Lo que hay en la papelera con ese nombre es otra cosa: no lo restauro");
-  const carpeta = dirname(original);
+  if (leerFicha(datos)?.toLowerCase() !== original.toLowerCase()) throw new Rechazo(`Lo que hay en la papelera con ese nombre es otra cosa: no lo ${accion}`);
+}
+/** Todo lo que tiene que cumplirse antes de mover nada. */
+async function comprobar(entrada: Borrado) {
+  await identificar(entrada, "restauro");
+  const { nombre, original } = entrada, carpeta = dirname(original);
   const real = await realpath(carpeta).catch(e => { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new Rechazo("Su carpeta ya no existe"); throw e; });
   if (real.toLowerCase() !== carpeta.toLowerCase()) throw new Rechazo("Su carpeta lleva ahora a otro sitio: no lo restauro");
   if (!(await lstat(real)).isDirectory()) throw new Rechazo("Su carpeta ya no existe");
   // Justo antes de mover: «rename» sobrescribe archivos sin avisar.
   if (await existe(original)) throw new Rechazo(`Ya existe «${nombre}»: no lo sobrescribo`);
 }
-/** «retirar» se sustituye en las pruebas, para simular una ficha que no se deja borrar. */
-export async function restaurar(registro: string, ids: unknown, retirar = (ficha: string) => rm(ficha, { force: true })) {
+/** Los identificadores de una petición, sin repetir. */
+function identificadores(ids: unknown, accion: string) {
   if (!Array.isArray(ids) || !ids.length || ids.length > MAXIMO_ELEMENTOS || !ids.every(id => typeof id === "string" && id.length > 0 && id.length <= 64))
-    throw new Rechazo("No hay nada que restaurar, o la petición no es válida");
-  const pedidos = [...new Set<string>(ids)];
+    throw new Rechazo(`No hay nada que ${accion}, o la petición no es válida`);
+  return [...new Set<string>(ids)];
+}
+const borrarFicha = (ficha: string) => rm(ficha, { force: true });
+/** «retirar» se sustituye en las pruebas, para simular una ficha que no se deja borrar. */
+export async function restaurar(registro: string, ids: unknown, retirar = borrarFicha) {
+  const pedidos = identificadores(ids, "restaurar");
   return enSerie(async () => {
     const entradas = await leer(registro);
     const halladas = pedidos.flatMap(id => entradas.filter(e => e.id === id));
@@ -115,5 +125,28 @@ export async function restaurar(registro: string, ids: unknown, retirar = (ficha
     // Si no se puede escribir, el siguiente listado lo quitará: ya no está en la papelera.
     if (restauradas.size) await escribir(registro, entradas.filter(e => !restauradas.has(e.id))).catch(() => {});
     return resultado;
+  });
+}
+/**
+ * Elimina para siempre: primero el contenido ($R) y solo después su ficha. «rm» no sigue los enlaces ni las uniones: los quita.
+ * Lo que ya no está en la papelera sale del registro sin contarse. «retirar» y «eliminar» se sustituyen en las pruebas.
+ */
+export async function vaciar(registro: string, ids: unknown, retirar = borrarFicha, eliminar = (destino: string) => rm(destino, { recursive: true, force: true })) {
+  const pedidos = identificadores(ids, "eliminar");
+  return enSerie(async () => {
+    const entradas = await leer(registro);
+    const halladas = pedidos.flatMap(id => entradas.filter(e => e.id === id));
+    const fuera = new Set<Borrado>();
+    let idos = 0;
+    const resultado = await porElemento(halladas, async entrada => {
+      if (await desaparecido(entrada.destino)) { idos++; fuera.add(entrada); return; }
+      await identificar(entrada, "elimino");
+      await eliminar(entrada.destino).catch(e => { throw entrada.carpeta ? new Rechazo(`${motivo(e)}: puede haberse eliminado en parte`) : e; });
+      fuera.add(entrada);
+      try { await retirar(fichaDe(entrada.destino)); }
+      catch (e) { return `eliminado, pero su ficha sigue en la papelera (${motivo(e)})`; }
+    });
+    if (fuera.size) await escribir(registro, entradas.filter(e => !fuera.has(e))).catch(() => {});
+    return { ...resultado, hechos: resultado.hechos - idos };
   });
 }

@@ -230,13 +230,15 @@ La columna izquierda de la interfaz ampliada muestra la carpeta de trabajo: nave
 - Antes de abrir un programa o un guion, pregunta.
 - Lo que hace usted en él no pide permiso.
 
-Jarvis también puede manejarlo: mostrar una carpeta o un archivo, abrir documentos (nada que pueda ejecutarse), crear, renombrar, copiar, mover, borrar, y ver y restaurar lo borrado desde él, siempre dentro de la carpeta de trabajo y con el panel siguiendo la carpeta y la selección. Lo hace al momento, salvo:
+Jarvis también puede manejarlo: mostrar una carpeta o un archivo, abrir documentos (nada que pueda ejecutarse), crear, renombrar, copiar, mover, borrar, y ver, restaurar y vaciar lo borrado desde él, siempre dentro de la carpeta de trabajo y con el panel siguiendo la carpeta y la selección. Lo hace al momento, salvo:
 
-- Borrar, que se consulta siempre.
+- Borrar y vaciar la papelera, que se consultan siempre.
 - Crear, renombrar, copiar o mover cuando afecta a la configuración (lo que empieza por «.»), a los archivos que deciden los permisos de Jarvis o a una carpeta que los contiene, y cualquier cambio si la carpeta de trabajo es muy amplia.
 - Lo borrado que estaba fuera de la carpeta de trabajo o en su configuración no lo restaura él: hágalo desde la papelera.
 
-Junto a él, una papelera: lo borrado entra volando y, al pulsarla, se ve la lista con «Restaurar». Solo recoge lo borrado desde este explorador, desde cualquier carpeta de trabajo, y lo anota en `~/.jarvis/papelera.json`. Restaurar no sobrescribe ni crea carpetas; la papelera no se puede vaciar desde Jarvis. Está en `interfaz/papelera.ts`.
+Junto a él, una papelera: lo borrado entra volando y, al pulsarla, se ve la lista con «Restaurar». Solo recoge lo borrado desde este explorador, desde cualquier carpeta de trabajo, y lo anota en `~/.jarvis/papelera.json`. Restaurar no sobrescribe ni crea carpetas. Está en `interfaz/papelera.ts`.
+
+«Vaciar», al pie de esa lista, elimina para siempre, tras confirmarlo, solo lo anotado ahí: el resto de la papelera de Windows no se toca. Claude también puede hacerlo, con lo que estaba dentro de la carpeta de trabajo, y siempre lo consulta antes. Lo que ya no coincide con lo anotado no se elimina.
 
 #### Carpeta de trabajo
 
@@ -421,7 +423,7 @@ interfaz/
   zona.ts             Zona de trabajo: dónde se edita sin preguntar, además de la carpeta abierta
   adjuntos.ts         Valida y guarda los archivos que se envían a Claude
   explorador.ts       Explorador de la carpeta de trabajo
-  papelera.ts         Lo borrado desde él y cómo restaurarlo
+  papelera.ts         Lo borrado desde él: cómo restaurarlo o eliminarlo
   preparacion.ts      Localiza los programas y, instalado, descarga lo que falte
   modelos.ts          Modelos que se descargan, con su versión y su hash
   instalador/         Genera el instalador de Windows
