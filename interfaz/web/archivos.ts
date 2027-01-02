@@ -23,8 +23,9 @@ function situar(a: Archivo, situacion: Situacion, motivo = "") {
   a.situacion = situacion;
   a.ficha.className = `ficha ${situacion}`;
   a.ficha.querySelector("small")!.textContent = motivo || { subiendo: "Preparando", listo: `${a.tamano}, listo para enviar`, enviando: "Enviando", enviado: "Enviado", rechazado: "" }[situacion];
-  a.ficha.querySelector("button")!.hidden = situacion === "enviando" || situacion === "enviado"; // Claude ya lo tiene
+  a.ficha.querySelector("button")!.hidden = situacion === "enviando"; // hasta saber si ha llegado
 }
+/** Quita la ficha. De uno ya enviado solo desaparece de la lista: Claude conserva su copia. */
 function retirar(a: Archivo) {
   archivos = archivos.filter(x => x !== a);
   a.ficha.remove();
