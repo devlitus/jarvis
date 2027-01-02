@@ -18,6 +18,9 @@ const ENTRADA_MS = 650; // lo que dura, con margen, la subida del aviso
 const SVG = "http://www.w3.org/2000/svg";
 const ESCALA_FIGURA = .4; // la misma que aplica estilos.css a la figura con el aviso a la vista
 const ESCALA_LEJOS = .66; // la misma que aplica estilos.css a voz y carpeta, que quedan al fondo
+const MARGEN_RECUADRO = 50; // del arco a voz y a carpeta, como mínimo
+const MARGEN_CHARLA = 25; // del marco de carpeta al de Conversación; voz queda a la misma distancia de la figura
+const MARGEN_CAPSULA = 80; // del arco al vidrio de cada cápsula, igual a los dos lados
 
 // Con la ventana estrecha se mantiene la disposición plana, sin arco, base ni haz.
 const amplia = matchMedia("(min-width: 1081px)");
@@ -161,16 +164,25 @@ function colocar() {
     return;
   }
   const { cx, cy, medio } = figura(), R = radio(medio), m = margenes();
-  const libre = Math.min(cx - m.izquierda, m.derecha - cx) - 8, nominal = limitar(218, innerWidth * .12, 410);
-  const alLado = libre - R - 24 >= 180 * ESCALA_LEJOS;
+  // «derecha» ya descuenta el marco de Conversación; los 5 píxeles son lo que sobresale el de carpeta, reducido.
+  const libre = Math.min(cx - m.izquierda, m.derecha - cx) - MARGEN_CHARLA - 5, nominal = limitar(218, innerWidth * .12, 410);
+  const alLado = libre - R - MARGEN_RECUADRO >= 180 * ESCALA_LEJOS;
   bajados = !alLado;
-  const aparte = alLado ? R + 24 : medio * .84 + 6; // sin sitio, justo fuera de la base
+  const aparte = alLado ? R + MARGEN_RECUADRO : medio * .84 + 6; // sin sitio, justo fuera de la base
   // Se reducen hacia el lado de la figura: el ancho es el de antes de reducir. Cerca del horizonte, que pasa por el centro.
   const ancho = Math.round(Math.min(nominal, (libre - aparte) / ESCALA_LEJOS)), y = Math.round(cy + R * (alLado ? .16 : .8));
-  recuadros.forEach((el, derecha) => {
+  const poner = (separa: number) => recuadros.forEach((el, derecha) => {
     el.classList.toggle("justa", ancho < 200);
-    Object.assign(el.style, { width: `${ancho}px`, left: `${Math.round(derecha ? cx + aparte : cx - aparte - ancho)}px`, top: `${y}px` });
+    Object.assign(el.style, { width: `${ancho}px`, left: `${Math.round(derecha ? cx + separa : cx - separa - ancho)}px`, top: `${y}px` });
   });
+  poner(aparte);
+  if (!alLado) return;
+  // Se llevan hacia fuera hasta el margen. El giro y la perspectiva cambian lo que ocupa carpeta: se mide, y en dos pasadas se ajusta.
+  let separa = aparte;
+  for (let i = 0; i < 2; i++) {
+    separa = Math.max(aparte, separa + cx + libre - (carpeta.getBoundingClientRect().right - app.getBoundingClientRect().x));
+    poner(separa);
+  }
 }
 
 /**
@@ -186,7 +198,8 @@ export function sitioCapsulas() {
   const probar = (techo: number, derecha: number) => {
     // Bajo su apoyo quedan el rótulo y algo de la cápsula (.088 de su alto); sobre él, el vidrio (1,07).
     const alto = Math.max(40, Math.min(medio * .6, (fondo - techo - rotulo) / 1.16));
-    const ancho = mitad(alto), aparte = radio(medio) + 19 + ancho, conAviso = Math.max(aparte, mitadAviso() + 14 + ancho);
+    // El vidrio mide .44 de su alto: entre su borde y la línea del arco quedan siempre MARGEN_CAPSULA píxeles.
+    const ancho = mitad(alto), aparte = radio(medio) + MARGEN_CAPSULA + alto * .22, conAviso = Math.max(aparte, mitadAviso() + 14 + ancho);
     return { alto, aparte, conAviso, cabe: conAviso <= Math.min(cx - m.izquierda, derecha - cx) - ancho - 2 };
   };
   let sitioBueno = probar(Math.max(franja.offsetTop + franja.offsetHeight, marcos.get(archivos)!.ancla.getBoundingClientRect().y - origen.y) + 10, m.arriba);
