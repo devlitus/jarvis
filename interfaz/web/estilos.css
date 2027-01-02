@@ -31,11 +31,6 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .piezas .error::before { background: var(--aviso); border-color: var(--aviso); }
 .piezas span { display: block; font: 13px/1.4 var(--lectura); color: var(--suave); overflow-wrap: anywhere; }
 .piezas .error span { color: var(--aviso); }
-.piezas .uso.ambar { color: #ffd08a; }
-.piezas .uso.rojo { color: #ff9a90; }
-.piezas button { margin-top: 6px; padding: 5px 14px; border: 1px solid var(--linea); border-radius: 16px; background: none; font: 13px/1.4 var(--lectura); }
-.piezas button:hover:not(:disabled) { background: var(--velo); }
-.piezas button:disabled { opacity: .6; cursor: default; }
 
 /* Voz */
 .modos { display: flex; gap: 18px; margin: 8px 0 4px; }
@@ -46,7 +41,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .modos input:focus-visible + span { outline: 2px solid var(--luz); outline-offset: 3px; }
 .nota { font-size: 13px; color: var(--suave); min-height: 40px; }
 #carpetas { width: 100%; margin: 8px 0 4px; padding: 6px 4px; border: 0; border-bottom: 1px solid var(--linea); background: var(--fondo); color: var(--texto); font: 300 17px/1.3 var(--titular); text-overflow: ellipsis; cursor: pointer; }
-#carpeta-nota { overflow-wrap: anywhere; }
+#carpeta-nota { min-height: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #carpeta-nota.amplia { color: var(--aviso); }
 .interruptor { display: flex; gap: 12px; align-items: center; margin-top: 10px; cursor: pointer; }
 .interruptor input { appearance: none; width: 38px; height: 20px; margin: 0; border: 1px solid var(--linea); border-radius: 10px; position: relative; cursor: pointer; }
@@ -130,9 +125,29 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app button.tecla:active:not(:disabled), .app .mandos button.tecla:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 0 1px rgba(255, 255, 255, .2), 0 1px #071c2a; }
 .app .mandos button.tecla:disabled { opacity: .45; }
 
-.app .piezas button { border: 0; border-radius: 0; background: linear-gradient(#1d4a66, #0d2a3d); box-shadow: inset 0 1px rgba(255, 255, 255, .35), 0 3px #071c2a; margin-bottom: 4px; }
-.app .piezas button:hover:not(:disabled) { filter: brightness(1.14); }
-.app .piezas button:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 1px rgba(255, 255, 255, .2); }
+/* Franja superior: el micrófono, Claude con su consumo y, en ámbar, lo que falle. La rellena principal.ts. */
+.app .franja { display: flex; align-items: center; min-width: 0; white-space: nowrap; color: var(--suave); background: linear-gradient(90deg, rgba(21, 65, 94, .6), rgba(8, 31, 48, .45) 55%, rgba(8, 31, 48, .1)); border-block: 1px solid var(--linea); }
+.app .dato { display: flex; align-items: center; gap: .6em; min-width: 0; }
+.app .dato::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--suave); }
+.app .dato.lista::before { background: #58f0b4; border-color: #58f0b4; box-shadow: 0 0 10px #58f0b4; }
+.app .dato.error::before { background: var(--aviso); border-color: var(--aviso); box-shadow: 0 0 10px var(--aviso); }
+.app .dato b { flex: none; color: var(--texto); font: 400 1.05em var(--titular); }
+.app .dato .detalle { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app .dato.error b, .app .dato.error .detalle { color: var(--aviso); }
+.app .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.app .dato button { flex: none; padding: .15em .9em; border: 0; background: linear-gradient(#1d4a66, #0d2a3d); box-shadow: inset 0 1px rgba(255, 255, 255, .35), 0 2px #071c2a; }
+.app .dato button:hover:not(:disabled) { filter: brightness(1.14); }
+.app .dato button:disabled { opacity: .6; cursor: default; }
+.app .consumo { flex: none; display: flex; align-items: center; gap: .6em; }
+.app .consumo b { color: var(--texto); }
+.app .consumo .separador { width: 1px; height: 1.4em; background: var(--linea); }
+.app .graduada { display: flex; gap: 2px; width: 7vw; min-width: 70px; height: .8em; }
+.app .graduada i { flex: 1; background: rgba(143, 220, 255, .16); transform: skewX(-20deg); }
+.app .graduada i.lleno { background: var(--luz); box-shadow: 0 0 6px var(--luz); }
+.app .consumo.ambar b { color: #ffd08a; }
+.app .consumo.rojo b { color: #ff9a90; }
+.app .ambar .graduada i.lleno { background: #ffd08a; box-shadow: 0 0 6px #ffd08a; }
+.app .rojo .graduada i.lleno { background: #ff9a90; box-shadow: 0 0 6px #ff9a90; }
 
 /* Voz: selector de modos e interruptor */
 .app .modos { gap: 6px; }
@@ -143,8 +158,6 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app .interruptor input { flex: none; width: 46px; height: 24px; border: 0; border-radius: 12px; background: #03101a; box-shadow: inset 0 2px 5px #000, 0 0 0 1px var(--linea); }
 .app .interruptor input::after { width: 18px; height: 18px; background: radial-gradient(circle at 35% 30%, #fff, #7c9bad 60%, #3c5565); box-shadow: 0 2px 4px #000; }
 .app .interruptor input:checked::after { transform: translateX(22px); background: radial-gradient(circle at 35% 30%, #fff, var(--luz) 50%, #1b6c97); box-shadow: 0 0 14px var(--luz); }
-
-.app .piezas .lista::before { background: radial-gradient(circle at 35% 30%, #fff, var(--luz) 45%, #1b6c97); border: 0; box-shadow: 0 0 12px var(--luz); }
 
 /* Un holograma por cada subagente en marcha (hologramas.ts): en una fila o, con sitio, en pirámide. */
 .app .hologramas { --violeta: #b79bff; flex: none; display: flex; justify-content: center; gap: clamp(2px, .7vw, 22px); width: 100%; height: 92px; padding-top: 6px; }
@@ -162,8 +175,8 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 @keyframes holograma-flota { from { transform: translateY(1.5cqmin); } to { transform: translateY(-2.5cqmin); } }
 @media (prefers-reduced-motion: reduce) { .app .holograma, .app .proyeccion canvas { animation: none; } }
 
-/* Una cápsula por cada ejecución en el sandbox (capsula.ts), a un lado de la figura. Están fuera del flujo: nada se mueve al
-   aparecer ni al irse. Cada una se sitúa por el punto en el que apoya su base. */
+/* Una cápsula por cada ejecución en el sandbox (capsula.ts), a un lado de la figura y, con sitio, encima de voz y de carpeta.
+   Están fuera del flujo: nada se mueve al aparecer ni al irse. Cada una se sitúa por el punto en el que apoya su base. */
 .app .centro { position: relative; }
 .app .centro > .capsulas { position: absolute; inset: 0; pointer-events: none; }
 .app .capsula { position: absolute; left: calc(var(--x) + var(--aparte)); top: var(--suelo); width: 0; height: 0; animation: capsula-entra .5s ease-out backwards; }
@@ -214,23 +227,28 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app #aviso .mandos button { flex: 0 1 auto; min-width: 7em; }
 
 /* Con sitio, los apartados rodean la figura, escalonados y girados hacia ella en un mismo espacio, y un arco graduado los une
-   a ella. */
+   a ella. La franja va arriba, a todo el ancho; la columna de la izquierda queda libre y voz y carpeta flanquean la figura. */
 @media (min-width: 1081px) {
   .app {
     --suave: #a9c9dd; --linea: rgba(134, 214, 255, .32); --margen: 3.2vw; --ancho: clamp(220px, 20vw, 760px); --escalon: 3vw; --fondo-placa: 38px; --flota: 14px; --flota-titulo: 30px;
     font-size: clamp(14px, calc(6px + .44vw), 21.5px); perspective: 1700px; perspective-origin: 50% 45%;
   }
   .ficha.vuelo { font-size: clamp(14px, calc(6px + .44vw), 21.5px); }
-  .app .lado, .app .charla { position: absolute; top: 8.5vh; width: var(--ancho); height: 83vh; display: flex; flex-direction: column; justify-content: center; gap: 2.4em; }
-  .app .lado { left: var(--margen); }
-  .app .charla { right: var(--margen); }
-  .app .lado .pieza { flex: 0 0 auto; }
+  .app .franja { position: absolute; left: 0; right: 0; top: 1vh; height: 2.75em; padding: 0 var(--margen); }
+  .app .franja::after { content: ""; position: absolute; left: var(--margen); bottom: -2px; width: 14vw; height: 3px; background: var(--luz); box-shadow: 0 0 10px var(--luz); }
+  .app .franja > * { font-size: .86em; margin-right: 1.5em; }
+  .app .franja > :last-child { margin-right: 0; }
+  /* Claude empieza hacia el centro; el micrófono le deja ese hueco mientras lo haya. */
+  .app .franja .micro { flex: 0 1 calc(24.5vw - var(--margen) - 1.5em); }
+  .app .franja .micro, .app .franja .oido, .app .franja .agentes { flex-shrink: 20; } /* si falta sitio, se recortan antes que Claude */
+  .app .franja .oido, .app .franja .agentes { min-width: 10em; }
+  .app .charla { position: absolute; right: var(--margen); width: var(--ancho); --arriba: max(8.5vh, calc(1vh + 2.75em + 14px)); top: var(--arriba); height: calc(91.5vh - var(--arriba)); display: flex; flex-direction: column; justify-content: center; gap: 2.4em; }
+  .app .lado { display: contents; }
 
   /* Profundidad: cuanto más cerca de la figura está un apartado, más lejos queda. */
   .app .lado, .app .charla, .app .pieza, .app .dentro, .app .lugar-aviso { transform-style: preserve-3d; }
-  .app .pieza[data-placa=carpeta] { transform: translateZ(-90px) rotateY(21deg); }
-  .app .pieza[data-placa=piezas] { transform: translateZ(-10px) rotateY(17deg); }
-  .app .pieza[data-placa=voz] { transform: translateZ(-65px) rotateY(20deg); }
+  .app .pieza[data-placa=voz] { transform: translateZ(-30px) rotateY(13deg); }
+  .app .pieza[data-placa=carpeta] { transform: translateZ(-30px) rotateY(-13deg); }
   .app .pieza[data-placa=archivos] { transform: translateZ(-85px) rotateY(-21deg); }
   .app .pieza[data-placa=chat] { transform: translateZ(-15px) rotateY(-17deg); }
   /* Los contenedores no reciben clics: su plano taparía la mitad que se hunde al girar. */
@@ -245,9 +263,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .trasera path.borde { stroke-width: 2.5; opacity: .6; fill: color-mix(in srgb, var(--tono) 7%, transparent); }
   .app .canto { display: block; position: absolute; left: 0; top: 0; height: var(--fondo-placa); transform-origin: 0 0; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--tono) 80%, white), color-mix(in srgb, var(--tono) 34%, transparent) 12%, color-mix(in srgb, var(--tono) 16%, transparent) 84%, color-mix(in srgb, var(--tono) 70%, transparent)); }
   .app .ancla { display: block; position: absolute; width: 0; height: 0; }
-  .app .lado .pieza[data-placa=piezas] { flex: 0 1 auto; }
   /* El escalonado sigue la curva de la figura. Va en la posición, y así el arco se calcula siempre sobre el reposo. */
-  .app .lado .pieza:not([data-placa=piezas]) { left: var(--escalon); }
   .app .charla .archivos { left: calc(-1 * var(--escalon)); }
   .app .charla .pieza.archivos { flex: 0 1 auto; min-height: 7em; max-height: 40%; }
   .app .charla .pieza.chat { flex: 0 1 60vh; }
@@ -256,13 +272,18 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 
   .app #carpetas { margin: 0 0 .35em; padding: .45em .2em; background: #0a2132; font-size: 1.15em; }
   .app .nota { font-size: .92em; min-height: 0; }
-  .app .piezas { flex: 0 1 auto; min-height: 0; overflow: hidden auto; margin: 0 0 0 -6px; padding-left: 6px; scrollbar-width: thin; }
-  .app .piezas li { display: grid; grid-template-columns: minmax(0, 7.4em) minmax(0, 1fr); column-gap: .6em; align-content: start; align-items: baseline; font-size: 1.15em; padding: .4em 0 .4em 1.3em; }
-  .app .piezas li + li { border-top: 1px solid rgba(134, 214, 255, .1); }
-  .app .piezas li::before { top: .85em; }
-  .app .piezas span { grid-column: 2; font-size: .8em; }
-  .app .piezas button { grid-column: 2; justify-self: start; font-size: .8em; }
   .app .modos { margin-top: 0; }
+  /* Voz y carpeta: pequeños, junto a la figura; dónde y con qué ancho, lo decide placas.ts. */
+  .app .pieza[data-placa=voz], .app .pieza[data-placa=carpeta] { position: absolute; --fondo-placa: 22px; --flota: 8px; --flota-titulo: 14px; font-size: .92em; }
+  .app .pieza[data-placa=voz] .dentro, .app .pieza[data-placa=carpeta] .dentro { padding: .7em 1em .8em; }
+  .app .pieza[data-placa=voz] .modos span { font-size: .92em; }
+  .app .pieza.justa .modos { flex-wrap: wrap; gap: 3px; }
+  .app .pieza.justa[data-placa] .dentro { padding-inline: .6em; }
+  .app .pieza.justa .interruptor { gap: 8px; font-size: .92em; }
+  .app .pieza.justa .interruptor input { width: 34px; height: 18px; }
+  .app .pieza.justa .interruptor input::after { width: 12px; height: 12px; }
+  .app .pieza.justa .interruptor input:checked::after { transform: translateX(16px); }
+  .app .pieza.justa h2 { font-size: 1em; }
   .app .interruptor { margin: .6em 0 .35em; }
   .app .ficha b, .app .ficha small { font-size: .92em; }
   .app .pista { font-size: .92em; }
@@ -314,8 +335,8 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app:has(.lugar-aviso.visible) .nucleo { transform: translateY(var(--baja, 0)) scale(.4); }
   .app:has(.lugar-aviso.visible) .enlaces .mitad { opacity: 0; }
   .app .lugar-aviso {
-    --ancho-aviso: min(1000px, 50vw);
-    position: absolute; top: 3.5vh; left: calc(50% - var(--ancho-aviso) / 2); width: var(--ancho-aviso); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none;
+    --ancho-aviso: min(1000px, 50vw); /* placas.ts lo estrecha para dejar sitio a las cápsulas */
+    position: absolute; top: max(8vh, calc(1vh + 2.75em + 12px)); left: calc(50% - var(--ancho-aviso) / 2); width: var(--ancho-aviso); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none;
     transform-origin: 50% 100%; transform: translateY(var(--salida, 0)) scale(.05); opacity: 0; visibility: hidden;
     transition: transform .55s cubic-bezier(.2, .6, .3, 1), opacity .3s, visibility .55s;
   }
@@ -332,26 +353,27 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 
 @media (min-width: 1081px) and (max-width: 2200px) {
   .app { --ancho: clamp(220px, 17.5vw, 400px); --escalon: 2.4vw; --margen: 1.8vw; --fondo-placa: 28px; --flota: 8px; --flota-titulo: 16px; }
-  .app .lado, .app .charla { top: 5vh; height: 90vh; gap: 1.6em; }
+  .app .charla { --arriba: max(5vh, calc(1vh + 2.75em + 14px)); height: calc(95vh - var(--arriba)); gap: 1.6em; }
   .app .dentro { padding: .8em 1.15em 1em; }
   .app .modos { gap: 4px; }
 }
 
-/* En las columnas más estrechas, el detalle de cada comprobación va debajo de su nombre, y las líneas largas del cambio se
-   ajustan en vez de quedar fuera por un lado. */
+/* En las columnas más estrechas, las líneas largas del cambio se ajustan en vez de quedar fuera por un lado. */
 @media (min-width: 1081px) and (max-width: 1500px) {
   .app .cambio pre span { width: auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .app .dentro { padding-inline: .9em; }
-  .app .piezas li { display: block; }
   .app .modos span { font-size: .88em; }
+  .app .capsula p { font-size: 11px; } /* como en placas.ts */
+  .app .consumo { gap: .4em; }
+  /* Con fallos a la vista, el rótulo del consumo les cede el sitio: el indicador conserva su nombre para quien no lo ve. */
+  .app .franja:has(.oido, .agentes) :is(.separador, .titulo) { display: none; }
+  .app .franja:has(.oido, .agentes) .graduada { width: 70px; }
 }
 
 @media (min-width: 1081px) and (max-height: 900px) {
   .app h2 { margin-bottom: .3em; }
-  .app .lado, .app .charla { gap: 1.3em; }
+  .app .charla { gap: 1.3em; }
   .app .dentro { padding-block: .6em .7em; }
-  .app .piezas li { padding-block: .15em; }
-  .app .piezas li::before { top: .6em; }
   .app .interruptor { margin-block: .35em .2em; }
 }
 
@@ -370,7 +392,8 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .preparacion progress::-webkit-progress-value { background: var(--luz); }
 
 @media (max-width: 1080px) {
-  .app { display: grid; padding: 0 28px; grid-template: "centro centro" minmax(0, 1fr) "lado charla" 33dvh / minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 32px; }
+  .app { display: grid; padding: 0 28px; grid-template: "franja franja" auto "centro centro" minmax(0, 1fr) "lado charla" 33dvh / minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 32px; }
+  .app .franja { grid-area: franja; flex-wrap: wrap; gap: 2px 20px; margin: 0 -28px; padding: 5px 28px; font-size: 13px; }
   .app .lado, .app .charla { padding: 10px 0 16px; }
   .app .lado { overflow: hidden auto; }
   .app .pieza:not(#aviso) > .forma, .app .enlaces, .app .chat h2 { display: none; }
@@ -386,7 +409,8 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .centro > .capsulas { overflow: hidden; }
   .app .capsula p { font-size: 11px; }
   /* El aviso cae sobre la figura, sin tapar los hologramas de debajo */
-  .app .lugar-aviso { grid-area: centro; align-self: start; justify-self: center; width: min(100%, 560px); max-height: calc(100% - 170px); min-height: 0; margin-top: 12px; z-index: 1; display: flex; flex-direction: column; }
+  .app .lugar-aviso { grid-area: centro; align-self: start; justify-self: center; width: min(100%, 560px); max-height: calc(100% - 170px); min-height: 0; margin-top: 8px; z-index: 1; display: flex; flex-direction: column; }
+  .app #aviso .dentro { padding-block: .9em; } /* con la franja encima, el hueco de la figura es algo menor */
   .app .lugar-aviso:not(.visible) { display: none; }
   .ficha .tipo { display: none; }
   .ficha { padding-left: 12px; }
@@ -395,7 +419,10 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 }
 @media (max-width: 600px) {
   body { height: auto; overflow: auto; }
-  .app { grid-template: "centro" 72dvh "charla" 340px "lado" auto / minmax(0, 1fr); padding: 0 18px; }
+  .app { grid-template: "franja" auto "centro" 72dvh "charla" 340px "lado" auto / minmax(0, 1fr); padding: 0 18px; }
+  .app .franja { margin: 0 -18px; padding-inline: 18px; }
+  .app .franja .claude { flex-wrap: wrap; row-gap: 2px; }
+  .app .consumo .separador, .app .consumo .titulo { display: none; } /* el indicador conserva su nombre para quien no lo ve */
   .app .lado { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -154,7 +154,7 @@ Es una aplicación de escritorio hecha con Tauri 2, que muestra páginas web loc
 Tiene dos formas, que se relevan:
 
 - **Interfaz compacta:** solo la figura de Jarvis, en el centro del escritorio. Es la habitual.
-- **Interfaz ampliada:** la conversación, los archivos y los ajustes, a pantalla completa y sin marco ni botones de ventana, cada apartado en un marco con grosor, girado hacia la figura y unido por una línea a un arco graduado que la rodea sobre una base de luz; al aparecer un permiso o un aviso, la figura baja a la base y lo proyecta en el centro. En una ventana estrecha los apartados se ven sin marco, y no hay arco ni base. Mientras está abierta, la figura se oculta; al cerrarla, vuelve.
+- **Interfaz ampliada:** la conversación, los archivos y los ajustes, a pantalla completa y sin marco ni botones de ventana, cada apartado en un marco con grosor, girado hacia la figura y unido por una línea a un arco graduado que la rodea sobre una base de luz; al aparecer un permiso o un aviso, la figura baja a la base y lo proyecta en el centro. Arriba, una franja muestra el micrófono, el modelo y el consumo de Claude y, en ámbar, lo que falle; la voz y la carpeta de trabajo flanquean la figura. En una ventana estrecha los apartados se ven sin marco, y no hay arco ni base. Mientras está abierta, la figura se oculta; al cerrarla, vuelve.
 
 El color de la figura indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso. Además, por cada subagente en marcha (hasta seis) la recorre una luz violeta, que destella y se apaga cuando termina.
 
@@ -207,7 +207,7 @@ Lo ofrece a Claude un servidor MCP (un programa que le da herramientas) dentro d
 
 #### Consumo de Claude
 
-El aro que rodea la figura se llena con lo gastado de la ventana de 5 horas de la suscripción, y debajo se lee el porcentaje y la hora a la que se renueva. Es ámbar desde el 75 % y rojo desde el 90 %; al llegar ahí, Jarvis avisa de viva voz una vez por ventana. La interfaz ampliada lo muestra bajo «Claude», con los mismos colores.
+El aro que rodea la figura se llena con lo gastado de la ventana de 5 horas de la suscripción, y debajo se lee el porcentaje y la hora a la que se renueva. Es ámbar desde el 75 % y rojo desde el 90 %; al llegar ahí, Jarvis avisa de viva voz una vez por ventana. La interfaz ampliada lo muestra en la franja superior, junto a «Claude», con un indicador graduado de los mismos colores.
 
 El dato sale de la orden [`/usage`](https://code.claude.com/docs/en/agent-sdk/typescript) de Claude Code, que no gasta cuota. Se consulta cada cinco minutos y después de cada respuesta. Si no está disponible, no hay aro. Anthropic declara experimental su formato: una actualización de Claude Code podría dejarlo sin dato.
 
@@ -215,14 +215,14 @@ El dato sale de la orden [`/usage`](https://code.claude.com/docs/en/agent-sdk/ty
 
 Si existe Claude Account Switcher, el conmutador de cuentas de Claude Desktop, Jarvis usa la cuenta que esté activa en él, `dev` o `jcpm`. Del conmutador solo lee el nombre, en `%LOCALAPPDATA%\ClaudeAccountSwitcher\v2\state.json` (u otra ruta definida en `JARVIS_CONMUTADOR`). Si no puede leerlo o no conoce la cuenta, sigue con la que tenía.
 
-- La cuenta en uso se ve en «Comprobación», junto a Claude. El cambio se aplica en unos segundos; si hay una respuesta, un permiso, un subagente o un comando en segundo plano, cuando terminen.
-- `dev` es la sesión habitual de Claude Code, en `~/.claude`. `jcpm` tiene la suya en `~/.jarvis/cuentas/jcpm`, mediante [`CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/authentication), y hay que iniciarla una vez: cuando falta, Jarvis lo dice y el panel y «Comprobación» muestran «Iniciar sesión». En el navegador, compruebe que entra con esa cuenta.
+- La cuenta en uso se ve en la franja superior de la interfaz ampliada, junto a Claude. El cambio se aplica en unos segundos; si hay una respuesta, un permiso, un subagente o un comando en segundo plano, cuando terminen.
+- `dev` es la sesión habitual de Claude Code, en `~/.claude`. `jcpm` tiene la suya en `~/.jarvis/cuentas/jcpm`, mediante [`CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/authentication), y hay que iniciarla una vez: cuando falta, Jarvis lo dice y el panel y la franja superior muestran «Iniciar sesión». En el navegador, compruebe que entra con esa cuenta.
 - La conversación continúa al cambiar, así que lo ya hablado se envía también a la otra cuenta. Si no se puede continuar, Jarvis avisa y empieza una nueva.
 - Las dos comparten el `CLAUDE.md` global, las reglas, las conversaciones, la memoria de los proyectos y los ajustes de la lista `AJUSTES`, en `interfaz/cuentas.ts`. No comparten la sesión, los plugins ni las skills.
 
 #### Carpeta de trabajo
 
-Jarvis puede trabajar en cualquier carpeta. Se elige arriba a la izquierda y recuerda las últimas. Al volver a una, continúa su última conversación, si la cuenta en uso la conserva; la pantalla no recupera lo ya dicho. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
+Jarvis puede trabajar en cualquier carpeta. Se elige a la derecha de la figura (en una ventana estrecha, abajo a la izquierda) y recuerda las últimas. Al volver a una, continúa su última conversación, si la cuenta en uso la conserva; la pantalla no recupera lo ya dicho. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
 
 En una carpeta muy amplia (un disco entero, la del usuario o las del sistema) pregunta antes de cada cambio de archivos, salvo en la [zona de trabajo](#zona-de-trabajo). En una sin Git pregunta más, porque lo que se borre no se puede recuperar.
 
@@ -321,7 +321,7 @@ Abra la conversación, arrastre un archivo a cualquier parte de la ventana o có
 
 #### Blender y ComfyUI
 
-Además de los suyos, el del escritorio y el del [sandbox](#sandbox), Jarvis usa estos dos servidores MCP y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis sigue funcionando; «Comprobación» no lo muestra, pero puede preguntárselo.
+Además de los suyos, el del escritorio y el del [sandbox](#sandbox), Jarvis usa estos dos servidores MCP y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis sigue funcionando; la franja superior no lo muestra, pero puede preguntárselo.
 
 Consultar, capturar, renderizar y generar con modelos locales no pide permiso. Sí lo piden, y exigen un «permítelo»: ejecutar código en Blender, instalar o descargar, gastar créditos, detener ComfyUI y sobrescribir archivos sin copia en Git. La lista completa está en `interfaz/mcp.ts`; lo que no figure en ella también se consulta.
 
@@ -329,7 +329,7 @@ Consultar, capturar, renderizar y generar con modelos locales no pide permiso. S
 
 Para probar código ajeno sin ejecutarlo en Windows, Jarvis y sus subagentes disponen de un sandbox: un contenedor de Docker (un Linux aislado) que se crea para cada encargo y se borra al terminar, también si falla, se cancela o se agota el tiempo. Solo entra ahí la orden que se prueba; Claude sigue en Windows. Está en `interfaz/sandbox.ts`.
 
-La interfaz ampliada muestra cada ejecución como una cápsula de vidrio junto a la figura, a su derecha y, si hay dos, también a su izquierda, con el entorno y la fase: arrancando, instalando o ejecutando. Al terminar se deshace en partículas verdes si la orden acabó con el código 0, o rojas si no; cancelada, se desvanece. La figura compacta no cambia.
+La interfaz ampliada muestra cada ejecución como una cápsula de vidrio junto a la figura, a su derecha y, si hay dos, también a su izquierda (con sitio, encima de la carpeta de trabajo y de la voz), con el entorno y la fase: arrancando, instalando o ejecutando. Al terminar se deshace en partículas verdes si la orden acabó con el código 0, o rojas si no; cancelada, se desvanece. La figura compacta no cambia.
 
 Necesita WSL2 con Ubuntu y, dentro, Docker (probado con la versión 29), utilizable por su usuario sin `sudo`. Usa la distribución predeterminada de WSL; para otra, defina `JARVIS_SANDBOX_WSL`. Ubuntu se arranca solo al usarlo, y con él los contenedores que tenga configurados para iniciarse. Sin Ubuntu o Docker, Jarvis funciona igual y avisa al intentarlo. La primera vez descarga las imágenes oficiales de Node (90 MB) y de Python (46 MB).
 

@@ -11,27 +11,25 @@
 <canvas id="escena" aria-hidden="true"></canvas>
 <main class="app">
   <canvas id="haz-aviso" aria-hidden="true"></canvas>
-  <!-- Cada «pieza» lleva un marco, que traza placas.ts; su contenido va en «dentro». -->
+  <!-- El micrófono, Claude y lo que falle; lo rellena principal.ts. -->
+  <header class="franja" id="franja"></header>
+
+  <!-- Cada «pieza» lleva un marco, que traza placas.ts; su contenido va en «dentro». Con sitio, las de «lado» se sitúan junto
+       a la figura, también desde placas.ts; «data-der» marca las de su derecha y «data-ancla», la altura a la que llega su línea. -->
   <aside class="lado">
-    <section class="pieza" data-placa="carpeta"><div class="dentro">
-      <h2><label for="carpetas">Carpeta de trabajo</label></h2>
-      <select id="carpetas"></select>
-      <p class="nota" id="carpeta-nota"></p>
-    </div></section>
-    <section class="pieza" data-placa="piezas"><div class="dentro">
-      <h2>Comprobación</h2>
-      <ul class="piezas" id="piezas"></ul>
-    </div></section>
-    <section class="pieza" data-placa="voz"><div class="dentro">
+    <section class="pieza" data-placa="voz" data-ancla=".5"><div class="dentro">
       <h2>Voz</h2>
       <div class="modos" role="radiogroup" aria-label="Qué se lee en voz alta">
         <label><input type="radio" name="modo" value="auto"><span>Auto</span></label>
         <label><input type="radio" name="modo" value="resumen"><span>Resumen</span></label>
         <label><input type="radio" name="modo" value="completo"><span>Completo</span></label>
       </div>
-      <p class="nota" id="nota"></p>
       <label class="interruptor"><input type="checkbox" role="switch" id="voz"> Leer en voz alta</label>
-      <p class="nota">También cambia la voz en la aplicación de Claude.</p>
+    </div></section>
+    <section class="pieza" data-placa="carpeta" data-der data-ancla=".5"><div class="dentro">
+      <h2><label for="carpetas">Carpeta de trabajo</label></h2>
+      <select id="carpetas"></select>
+      <p class="nota" id="carpeta-nota"></p>
     </div></section>
   </aside>
 
@@ -43,12 +41,12 @@
   </section>
 
   <div class="charla">
-    <section class="pieza archivos" id="archivos" data-placa="archivos" aria-labelledby="titulo-archivos"><div class="dentro">
+    <section class="pieza archivos" id="archivos" data-placa="archivos" data-der aria-labelledby="titulo-archivos"><div class="dentro">
       <h2 id="titulo-archivos">Archivos</h2>
       <p class="pista" id="pista"></p>
       <ul id="lista" aria-live="polite"></ul>
     </div></section>
-    <section class="pieza chat" data-placa="chat" aria-label="Conversación"><div class="dentro">
+    <section class="pieza chat" data-placa="chat" data-der data-ancla=".82" aria-label="Conversación"><div class="dentro">
       <h2>Conversación</h2>
       <div class="mensajes" id="mensajes"></div>
       <form class="escribir" id="escribir">

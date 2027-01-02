@@ -4,7 +4,10 @@
  *
  * Alrededor de la figura hay una base de anillos de luz en perspectiva y un arco graduado en dos planos, unido por una línea
  * fina con nodos al borde proyectado de cada apartado. Con el aviso a la vista, la figura baja hasta la base y un lienzo dibuja
- * el haz que sube desde ella hasta el aviso.
+ * el haz que sube desde ella hasta el aviso. Los recuadros de voz y carpeta se sitúan junto a la figura, y encima de ellos, las
+ * cápsulas de capsula.ts.
+ *
+ * La columna de la izquierda, tan ancha como el 84 % de la derecha más su escalón, se deja libre.
  *
  * Todo se calcula con las posiciones reales y solo cuando cambia algún tamaño.
  */
@@ -23,6 +26,9 @@ const app = document.querySelector<HTMLElement>(".app")!;
 const lado = app.querySelector<HTMLElement>(".lado")!;
 const charla = app.querySelector<HTMLElement>(".charla")!;
 const nucleo = document.querySelector<HTMLElement>("#nucleo")!;
+const centro = app.querySelector<HTMLElement>(".centro")!;
+const franja = app.querySelector<HTMLElement>(".franja")!;
+const [voz, carpeta, archivos] = ["voz", "carpeta", "archivos"].map(n => app.querySelector<HTMLElement>(`[data-placa="${n}"]`)!);
 const lugar = document.querySelector<HTMLElement>("#lugar-aviso")!;
 const aviso = document.querySelector<HTMLElement>("#aviso")!;
 const piezas = [...app.querySelectorAll<HTMLElement>("[data-placa]")];
@@ -65,12 +71,12 @@ function ponerCantos(cantos: HTMLElement[], v: Punto[]) {
   });
 }
 
-/** El marco de un apartado. En los de la derecha va reflejado: el lado que mira a la figura queda siempre hacia ella. */
+/** El marco de un apartado. En los de la derecha («data-der») va reflejado: el lado que mira a la figura queda hacia ella. */
 function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco) {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return;
   if (el === aviso) return enmarcarAviso(w, h, frente, trasera, cantos);
-  const reflejado = !!el.closest(".charla");
+  const reflejado = el.hasAttribute("data-der");
   const R = (puntos: Punto[]) => puntos.map(([x, y]): Punto => [reflejado ? w - x : x, y]);
   const P = (puntos: Punto[]) => trazo(R(puntos));
   const vertices = R([[0, 0], [w - 34, 0], [w, 34], [w, h], [26, h], [0, h - 26]]);
@@ -85,7 +91,8 @@ function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco) {
   trasera.innerHTML = ruta(contorno, "borde");
   ponerCantos(cantos, vertices);
   ancla.style.left = `${reflejado ? -7 : w + 7}px`;
-  ancla.style.top = `${Math.min(h * .3, 70)}px`;
+  const fraccion = Number(el.dataset.ancla);
+  ancla.style.top = `${fraccion ? h * fraccion : Math.min(h * .3, 70)}px`;
 }
 
 /** El marco del aviso: doble, con las esquinas recortadas y reforzadas. */
@@ -117,6 +124,77 @@ function figura() {
   return { cx: z.x + z.w / 2, cy, medio, suelo: cy + medio * .92 };
 }
 
+/* ---------- Lo que rodea la figura ---------- */
+const limitar = (a: number, x: number, b: number) => Math.max(a, Math.min(b, x));
+/** El radio del arco con sitio de sobra: el de sus líneas y los huecos se calculan con él. */
+const radio = (medio: number) => medio * .87 * 1.24;
+/**
+ * Hasta dónde se puede llegar a cada lado: la columna libre de la izquierda y, a la derecha, lo que se ve de Conversación
+ * («derecha») y de Archivos («arriba»), que sobresale. El giro los acerca a la figura, con su marco, más que su sitio en la página.
+ */
+function margenes() {
+  const columna = sitio(charla), escalon = Math.max(0, -archivos.offsetLeft), origen = app.getBoundingClientRect().x;
+  const borde = (el: Element) => el.getBoundingClientRect().x - origen - 8;
+  return { izquierda: app.clientWidth - columna.x - columna.w + columna.w * .84 + escalon, derecha: borde(charla.querySelector(".chat")!), arriba: borde(archivos) };
+}
+/** La letra del rótulo de las cápsulas, como en estilos.css, y la mitad de lo que ocupa de ancho cada una. */
+function medidasCapsula(medio: number) {
+  const letra = innerWidth <= 1500 ? 11 : parseFloat(getComputedStyle(centro).fontSize) * .86;
+  return { letra, mitad: (alto = medio * .6) => Math.max(letra * 3.9, alto * .36) };
+}
+/** Media anchura del aviso: a sus lados tienen que caber las cápsulas. Con menos de 180 px no se podría leer. */
+function mitadAviso() {
+  const { cx, medio } = figura(), m = margenes(), libre = Math.min(cx - m.izquierda, m.arriba - cx);
+  return limitar(180, libre - 2 * medidasCapsula(medio).mitad() - 20, Math.min(500, app.clientWidth / 4));
+}
+
+let bajados = false;
+/**
+ * Voz a la izquierda de la figura y Carpeta a la derecha, respecto a la figura en reposo: no cambian con el estado. Si entre el
+ * arco y las columnas no caben, bajan por debajo de él, a los lados de la base.
+ */
+function colocar() {
+  const recuadros = [voz, carpeta];
+  if (!amplia.matches) {
+    for (const el of recuadros) { el.removeAttribute("style"); el.classList.remove("justa"); }
+    return;
+  }
+  const { cx, cy, medio } = figura(), R = radio(medio), m = margenes();
+  const libre = Math.min(cx - m.izquierda, m.derecha - cx) - 8, nominal = limitar(218, innerWidth * .12, 410);
+  const alLado = libre - R - 24 >= 180;
+  bajados = !alLado;
+  const aparte = alLado ? R + 24 : medio * .84 + 6; // sin sitio, justo fuera de la base
+  const ancho = Math.round(Math.min(nominal, libre - aparte)), y = Math.round(cy + R * (alLado ? .4 : .8));
+  recuadros.forEach((el, derecha) => {
+    el.classList.toggle("justa", ancho < 200);
+    Object.assign(el.style, { width: `${ancho}px`, left: `${Math.round(derecha ? cx + aparte : cx - aparte - ancho)}px`, top: `${y}px` });
+  });
+}
+
+/**
+ * Dónde va cada cápsula, en las coordenadas de «.centro»: encima de su recuadro, en la mitad alta de la figura, fuera del arco y
+ * del ancho del aviso, por debajo de la franja y de la línea de Archivos. Si no hay altura, se reduce; si no cabe entre el arco y
+ * Archivos, pasa por debajo de este, junto a Conversación.
+ */
+export function sitioCapsulas() {
+  if (!amplia.matches) return null;
+  const { cx, cy, medio } = figura(), m = margenes(), origen = app.getBoundingClientRect(), { letra, mitad } = medidasCapsula(medio);
+  const cajas = [voz, carpeta].map(el => el.getBoundingClientRect());
+  const fondo = Math.min(cy, ...cajas.map(c => c.y - origen.y - 14)), rotulo = letra * 2.6 + 2;
+  const encima = cajas[1].x + cajas[1].width / 2 - origen.x - cx; // sobre el centro del recuadro; las dos, a igual distancia
+  const probar = (techo: number, derecha: number) => {
+    // Bajo su apoyo quedan el rótulo y algo de la cápsula (.088 de su alto); sobre él, el vidrio (1,07).
+    const alto = Math.max(40, Math.min(medio * .6, (fondo - techo - rotulo) / 1.16));
+    const ancho = mitad(alto), minimo = Math.max(radio(medio) + 19, mitadAviso() + 14) + ancho;
+    const maximo = Math.min(cx - m.izquierda, derecha - cx) - ancho - 2;
+    return { alto, cabe: minimo <= maximo, aparte: Math.max(minimo, Math.min(encima, maximo)) };
+  };
+  let sitioBueno = probar(Math.max(franja.offsetTop + franja.offsetHeight, marcos.get(archivos)!.ancla.getBoundingClientRect().y - origen.y) + 10, m.arriba);
+  if (!sitioBueno.cabe) sitioBueno = probar(archivos.getBoundingClientRect().bottom - origen.y + 10, m.derecha);
+  const { alto, aparte } = sitioBueno, base = sitio(centro);
+  return { x: cx - base.x, suelo: fondo - rotulo - alto * .088 - base.y, aparte, alto };
+}
+
 const elipse = (x: number, y: number, rx: number, clase: string) => `<ellipse class="${clase}" cx="${x}" cy="${y}" rx="${rx}" ry="${rx * .17}"/>`;
 /** La mitad de una elipse que queda delante. */
 const delante = (x: number, y: number, rx: number, clase: string) => ruta(`M${x - rx} ${y}A${rx} ${rx * .17} 0 0 0 ${x + rx} ${y}`, clase);
@@ -145,11 +223,11 @@ function enlazar() {
   const origen = app.getBoundingClientRect();
   const lados = piezas.filter(el => el !== aviso && el.offsetHeight).map(el => {
     const r = marcos.get(el)!.ancla.getBoundingClientRect();
-    return { derecha: !!el.closest(".charla"), x: r.x - origen.x, y: r.y - origen.y };
+    return { el, derecha: el.hasAttribute("data-der"), columna: charla.contains(el), x: r.x - origen.x, y: r.y - origen.y };
   });
-  // Separado de la figura y, si los apartados están cerca, encogido para no pisarlos.
-  const hueco = Math.min(...lados.map(l => Math.abs(l.x - cx))) - 34;
-  const R = Math.max(figuraR * 1.1, Math.min(figuraR * 1.24, hueco));
+  // Separado de la figura y, si las columnas están cerca, encogido para no pisarlas. Voz y carpeta no cuentan: se apartan ellas.
+  const hueco = Math.min(...lados.filter(l => l.columna).map(l => Math.abs(l.x - cx))) - 34;
+  const R = Math.max(figuraR * 1.1, Math.min(radio(medio), hueco));
   const G = Math.PI / 180;
   const polar = (a: number, r: number, dy = 0): Punto => [cx + Math.cos(a * G) * r, cy + dy + Math.sin(a * G) * r];
   const arco = (a: number, b: number, r: number, dy = 0) => `M${polar(a, r, dy)}A${r} ${r} 0 0 1 ${polar(b, r, dy)}`;
@@ -171,7 +249,12 @@ function enlazar() {
       const signo = derecha ? 1 : -1, seno = Math.max(-.72, Math.min(.72, (l.y - cy) / R));
       const nodo: Punto = [cx + signo * R * Math.sqrt(1 - seno * seno), cy + R * seno];
       const codo = nodo[0] + signo * (Math.abs(nodo[1] - l.y) + 36);
-      s += ruta(trazo([nodo, [derecha ? Math.min(codo, l.x - 20) : Math.max(codo, l.x + 20), l.y], [l.x, l.y]]), "linea")
+      let camino: Punto[] = [nodo, [derecha ? Math.min(codo, l.x - 20) : Math.max(codo, l.x + 20), l.y], [l.x, l.y]];
+      if (bajados && l.el.classList.contains("chat")) { // con Carpeta debajo del arco, la línea de Conversación la rodea
+        const c = sitio(carpeta), x = (c.x + c.w + l.x) / 2;
+        camino = [nodo, [x, nodo[1]], [x, l.y], [l.x, l.y]];
+      }
+      s += ruta(trazo(camino), "linea")
         + [nodo, [l.x, l.y]].map(([x, y]) => `<circle class="nodo" cx="${x}" cy="${y}" r="7"/><circle class="punto" cx="${x}" cy="${y}" r="3"/>`).join("");
     }
     return `<g class="mitad">${s}</g>`;
@@ -183,6 +266,7 @@ function enlazar() {
 function situarAviso() {
   if (!amplia.matches) { lugar.removeAttribute("style"); nucleo.style.removeProperty("--baja"); return; }
   const { cy, medio, suelo } = figura();
+  lugar.style.setProperty("--ancho-aviso", `${Math.round(mitadAviso() * 2)}px`);
   const baja = suelo - medio * .88 * ESCALA_FIGURA - cy;
   nucleo.style.setProperty("--baja", `${baja}px`);
   const pie = cy + baja - medio * .88 * ESCALA_FIGURA - medio * .06; // justo por encima de la figura reducida
@@ -238,13 +322,18 @@ function seguir() {
   iluminar();
   if (proyectando && amplia.matches && !quieto.matches && performance.now() < fin) pedido = requestAnimationFrame(cuadro);
 }
+const oyentes: (() => void)[] = [];
+/** Avisa cada vez que se recalculan las posiciones: la usa capsula.ts. */
+export const alTrazar = (oyente: () => void) => { oyentes.push(oyente); };
 /** Vuelve a calcularlo todo. Con la ventana oculta, nada. */
 function trazar() {
   if (!visible) return;
+  colocar();
   situarAviso();
   for (const [el, marco] of marcos) enmarcar(el, marco);
   enlazar();
   seguir();
+  for (const oyente of oyentes) oyente();
 }
 
 /** La llama principal.ts al ocultar y al mostrar la ventana. */

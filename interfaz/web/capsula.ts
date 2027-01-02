@@ -5,7 +5,7 @@
  * Se dibuja en 2D, y sin cápsulas no se dibuja ni queda nada programado.
  */
 import { mezcla, quieto } from "./anillo.ts";
-import { LEJANIA } from "./escena.ts";
+import { alTrazar, sitioCapsulas } from "./placas.ts";
 
 type Fase = "arrancando" | "instalando" | "ejecutando" | "bien" | "mal" | "cancelado";
 export type Uso = { id: string; entorno: "node" | "python"; fase: Fase };
@@ -20,28 +20,25 @@ const VUELTA = Math.PI * 2;
 
 const grupo = document.querySelector<HTMLElement>("#capsulas")!;
 const nucleo = document.querySelector<HTMLElement>("#nucleo")!;
-const amplia = matchMedia("(min-width: 1081px)"); // como en escena.ts
 type Capsula = { caja: HTMLDivElement; lienzo: HTMLCanvasElement; puesto: number; fase: Fase; /** La última antes de terminar y los segundos que llevaba en ella. */ antes: Fase; llevaba: number; desde: number; adios: number };
 const capsulas = new Map<string, Capsula>();
 /** Medidas comunes, en píxeles de la página: las del vidrio y las del lienzo, más grande para que quepa lo que se dispersa. */
 let ancho = 0, alto = 0, marcoAncho = 0, marcoAlto = 0, luz = "";
 
-/** A los lados de la figura en reposo, con el pie a la altura de su base. Las medidas «offset» no cuentan cómo baja ante un aviso. */
+/** Con sitio, encima de los recuadros de voz y carpeta (placas.ts); en estrecho, a los lados de la figura, al pie de su hueco. */
 function situar() {
   const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = nucleo, lado = Math.min(w, h);
   if (!lado) return;
-  const medio = lado / 2 * LEJANIA; // como en placas.ts
-  alto = amplia.matches ? medio * .6 : Math.max(64, Math.min(120, lado * .26));
+  const sitio = sitioCapsulas();
+  alto = sitio ? sitio.alto : Math.max(64, Math.min(120, lado * .26));
   ancho = alto * .44;
   marcoAncho = Math.round(ancho * 2.6);
   marcoAlto = Math.round(alto * 1.45);
-  // En las ventanas anchas justas, más cerca del arco: los apartados casi llegan a él.
-  const aparte = amplia.matches ? medio * (innerWidth < 1300 ? 1.3 : 1.45) :Math.min(lado * .4 + ancho, w / 2 - ancho * .9);
-  const suelo = amplia.matches ? y + h / 2 + medio * .92 : y + h - 38; // en estrecho no hay base: el rótulo, al pie del hueco
-  for (const [nombre, valor] of [["x", x + w / 2], ["suelo", suelo], ["aparte", aparte], ["ancho", marcoAncho], ["alto", marcoAlto], ["pie", ancho * .2]] as const)
+  const { suelo, aparte, x: eje } = sitio ?? { x: x + w / 2, suelo: y + h - 38, aparte: Math.min(lado * .4 + ancho, w / 2 - ancho * .9) };
+  for (const [nombre, valor] of [["x", eje], ["suelo", suelo], ["aparte", aparte], ["ancho", marcoAncho], ["alto", marcoAlto], ["pie", ancho * .2]] as const)
     grupo.style.setProperty(`--${nombre}`, `${valor}px`);
 }
-const tamanos = new ResizeObserver(() => { situar(); pedirFotograma(); });
+alTrazar(() => { if (capsulas.size) { situar(); pedirFotograma(); } });
 
 /* ---------- Dibujo ---------- */
 const azar = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
@@ -223,9 +220,7 @@ function retirar(id: string) {
   clearTimeout(c.adios);
   c.caja.remove();
   capsulas.delete(id);
-  if (capsulas.size) return;
-  parar();
-  tamanos.disconnect();
+  if (!capsulas.size) parar();
 }
 /** Ocupa el primer puesto libre, que conserva hasta el final; si no queda ninguno, el de una que se esté despidiendo. */
 function crear({ id, entorno, fase }: Uso) {
@@ -240,7 +235,6 @@ function crear({ id, entorno, fase }: Uso) {
   caja.append(lienzo, rotulo);
   if (!capsulas.size) {
     luz = getComputedStyle(grupo).getPropertyValue("--luz").trim();
-    tamanos.observe(nucleo, { box: "border-box" });
     situar();
   }
   grupo.append(caja);

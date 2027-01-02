@@ -11,11 +11,6 @@ import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, t
 import { interpretar } from "./respuesta.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const NOTAS: Record<string, string> = {
-  auto: "Lee enteras las respuestas cortas y resume las largas.",
-  resumen: "Lee solo una o dos frases de cada respuesta.",
-  completo: "Lee toda la respuesta, salvo código y tablas.",
-};
 const ESPERA_VOZ_MS = 30_000;
 
 /* ---------- Estado y textos ---------- */
@@ -145,27 +140,32 @@ setInterval(() => {
 type Pieza = { situacion: "cargando" | "lista" | "error"; detalle: string };
 const piezas: Record<string, Pieza> = { micro: { situacion: "cargando", detalle: "Pedirá permiso la primera vez" } };
 const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", agentes: "Agentes", voz: "Voz", blender: "Blender", comfyui: "ComfyUI", escritorio: "Ventanas", sandbox: "Sandbox" };
-const VISIBLES = ["micro", "oido", "claude", "agentes"]; // las que muestra «Comprobación»
+const VISIBLES = ["micro", "claude", "oido", "agentes"]; // las de la franja superior; «oido» y «agentes», solo si fallan
 let sesion = { falta: false, entrando: false }; // de Claude, en la cuenta que se usa
 const entrar = () => { pedir("/sesion", "{}").catch(() => {}); };
+const nodo = (tipo: string, clase: string, texto = "") => Object.assign(document.createElement(tipo), { className: clase, textContent: texto });
+/** El consumo de la ventana de 5 horas: un indicador de 20 tramos, la cifra y cuándo se renueva. */
+function consumoDe({ porcentaje, hora }: NonNullable<Uso>) {
+  const caja = nodo("span", `consumo ${nivelDeUso(porcentaje)}`), graduada = nodo("span", "graduada");
+  const renueva = hora && `${renovacion(hora)}${hora}`;
+  Object.assign(graduada, { role: "meter", ariaLabel: "Ventana de 5 horas", ariaValueMin: "0", ariaValueMax: "100", ariaValueNow: String(porcentaje), ariaValueText: [`${porcentaje}\u00a0%`, renueva].filter(Boolean).join(", ") });
+  graduada.append(...Array.from({ length: 20 }, (_, i) => nodo("i", i < porcentaje / 5 ? "lleno" : "")));
+  caja.append(nodo("i", "separador"), nodo("span", "titulo", "Ventana de 5 horas"), graduada, nodo("b", "", `${porcentaje}\u00a0%`), nodo("span", "renueva", renueva));
+  return caja;
+}
 function pintarPiezas() {
-  $("piezas").replaceChildren(...VISIBLES.filter(k => piezas[k]).map(k => {
-    const li = document.createElement("li"), detalle = document.createElement("span");
-    li.className = piezas[k].situacion;
-    li.textContent = NOMBRES[k];
-    detalle.textContent = piezas[k].detalle;
-    li.append(detalle);
-    if (k === "claude" && piezas[k].situacion === "lista" && uso) {
-      const consumo = document.createElement("span");
-      consumo.className = `uso ${nivelDeUso(uso.porcentaje)}`;
-      consumo.textContent = `Ventana de 5 horas: ${uso.porcentaje}\u00a0%${uso.hora && `, ${renovacion(uso.hora)}${uso.hora}`}`;
-      li.append(consumo);
-    }
+  const mostradas = VISIBLES.filter(k => piezas[k] && (k === "micro" || k === "claude" || piezas[k].situacion === "error"));
+  $("franja").replaceChildren(...mostradas.map(k => {
+    const { situacion, detalle } = piezas[k], caja = nodo("p", `dato ${k} ${situacion}`), texto = nodo("span", "detalle", detalle);
+    texto.title = `${NOMBRES[k]}: ${detalle}`;
+    // El micrófono se reconoce por su detalle: el nombre solo se ve cuando falla.
+    caja.append(nodo("b", k === "micro" && situacion !== "error" ? "oculto" : "", NOMBRES[k]), texto);
+    if (k === "claude" && situacion === "lista" && uso) caja.append(consumoDe(uso));
     if (k === "claude" && sesion.falta) {
       const boton = Object.assign(document.createElement("button"), { textContent: sesion.entrando ? "Termine en el navegador" : "Iniciar sesión", disabled: sesion.entrando, onclick: entrar });
-      li.append(boton);
+      caja.append(boton);
     }
-    return li;
+    return caja;
   }));
 }
 function situar(pieza: string, situacion: Pieza["situacion"], detalle: string) {
@@ -549,7 +549,6 @@ Object.assign(window, {
 function mostrarAjustes(a: { modo: string; voz: boolean }) {
   document.querySelector<HTMLInputElement>(`[name=modo][value=${a.modo}]`)!.checked = true;
   $<HTMLInputElement>("voz").checked = a.voz;
-  $("nota").textContent = NOTAS[a.modo];
 }
 const ajustar = async (cambio: object) => mostrarAjustes(await (await pedir("/ajustes", JSON.stringify(cambio))).json());
 document.querySelectorAll<HTMLInputElement>("[name=modo]").forEach(r => { r.onchange = () => ajustar({ modo: r.value }); });
@@ -563,6 +562,8 @@ function mostrarCarpeta(c: typeof carpeta) {
   $("carpetas").replaceChildren(...opciones, new Option("Elegir otra…", ""));
   $("carpeta-nota").textContent = c.amplia ? `${c.ruta}. Es muy amplia: preguntaré antes de cada cambio.` : c.ruta;
   $("carpeta-nota").classList.toggle("amplia", c.amplia);
+  $("carpeta-nota").title = $("carpeta-nota").textContent!; // a la vista se recorta
+  $("carpetas").title = c.ruta;
 }
 $("carpetas").onchange = async () => {
   const lista = $<HTMLSelectElement>("carpetas"), ruta = lista.value;
