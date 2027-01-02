@@ -468,7 +468,6 @@ function arrancarClaude() {
       // Lo que escriben los subagentes tampoco.
       for (const b of m.message.content) if (b.type === "text") { if (!m.parent_tool_use_id) memoria.anotar("Jarvis", b.text, carpetas.actual); }
       else if (b.type === "tool_use") {
-        emitir({ tipo: "actividad", herramienta: b.name });
         if (b.name === "PowerShell") ordenes.set(b.id, String(b.input.command ?? ""));
         else if (separar(b.name)) ordenes.set(b.id, describir(b.name, b.input, contexto()).titulo);
       }

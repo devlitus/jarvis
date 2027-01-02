@@ -10,35 +10,20 @@ import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, t
 import { interpretar } from "./respuesta.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const quieto = matchMedia("(prefers-reduced-motion: reduce)");
 const NOTAS: Record<string, string> = {
   auto: "Lee enteras las respuestas cortas y resume las largas.",
   resumen: "Lee solo una o dos frases de cada respuesta.",
   completo: "Lee toda la respuesta, salvo código y tablas.",
 };
-const HERRAMIENTAS: Record<string, string> = { Read: "Leyendo un archivo", Glob: "Buscando archivos", Grep: "Buscando en el proyecto", Edit: "Preparando un cambio", Write: "Preparando un archivo", PowerShell: "Preparando un comando", ToolSearch: "Buscando herramientas" };
 const ESPERA_VOZ_MS = 30_000;
 
 /* ---------- Estado y textos ---------- */
-let cifrado = 0, rotulado = "";
-function rotular(texto: string) {
-  if (texto === rotulado) return;
-  rotulado = texto;
-  clearInterval(cifrado);
-  if (quieto.matches) { $("estado").textContent = texto; return; }
-  let n = 0;
-  cifrado = window.setInterval(() => {
-    n += .8;
-    $("estado").textContent = [...texto].map((c, i) => i < n || c === " " ? c : "·:/<>+=|"[Math.random() * 8 | 0]).join("");
-    if (n >= texto.length) clearInterval(cifrado);
-  }, 28);
-}
-function poner(estado: Estado, rotulo: string) {
+/** El estado se ve en el color y el movimiento de la figura y de lo que la rodea. */
+function poner(estado: Estado) {
   document.body.classList.remove(escena.estado);
   document.body.classList.add(estado);
   escena.estado = estado;
   escena.nivel = 0;
-  rotular(rotulo);
   publicar();
 }
 function anotar(clase: "yo" | "jarvis" | "aviso", texto: string) {
@@ -208,7 +193,7 @@ async function enviar(texto: string) {
   avisarFuera("");
   esperando = true;
   clearTimeout(relojVoz);
-  poner("pensando", "Pensando");
+  poner("pensando");
   const adjuntos = await tomarArchivos();
   if (!texto && !adjuntos.length) return informar("No he podido preparar los archivos.");
   const r = await pedir("/mensaje", JSON.stringify({ texto, adjuntos })).catch(() => undefined);
@@ -223,7 +208,7 @@ async function enviar(texto: string) {
 function callar(conservar = false) {
   esperando = false;
   clearTimeout(relojVoz);
-  if (escena.estado === "hablando" || escena.estado === "pensando") poner("reposo", "A la espera");
+  if (escena.estado === "hablando" || escena.estado === "pensando") poner("reposo");
   return pedir("/callar", JSON.stringify({ conservar })).catch(() => {});
 }
 
@@ -241,11 +226,11 @@ function alSonar(e: any) {
     }
     if (e.fase === "inicio") {
       if (e.propia) { esperando = false; clearTimeout(relojVoz); }
-      poner("hablando", "Hablando");
+      poner("hablando");
     } else if (escena.estado === "hablando") {
       if (e.fase === "nivel") escena.nivel = e.nivel;
-      else if (esperando) poner("pensando", "Pensando");
-      else poner("reposo", "A la espera");
+      else if (esperando) poner("pensando");
+      else poner("reposo");
     }
   }, e.fase === "fin" ? 0 : retraso * 1000);
 }
@@ -254,12 +239,12 @@ function alResponder(e: { bien: boolean; texto: string }) {
   const visible = e.texto.split("\n").filter(l => !l.includes("🔊")).join("\n").trim() || e.texto.replace("🔊", "").trim();
   anotar("jarvis", visible);
   if (!esperando) return;
-  if (!$<HTMLInputElement>("voz").checked) { esperando = false; avisarFuera(visible); return poner("reposo", "Voz desactivada"); }
-  poner("pensando", "Preparando la voz");
+  if (!$<HTMLInputElement>("voz").checked) { esperando = false; avisarFuera(visible); return poner("reposo"); }
+  poner("pensando"); // hasta que empiece a sonar
   relojVoz = window.setTimeout(() => {
     esperando = false;
     avisarFuera(visible); // lo que no se puede oír, que se pueda leer
-    poner("reposo", "La voz no ha respondido");
+    poner("reposo");
   }, ESPERA_VOZ_MS);
 }
 
@@ -277,7 +262,7 @@ eventos.onmessage = m => {
     mostrarCarpeta(e.carpeta);
     permisos.splice(0, Infinity, ...e.permisos);
     if (permisos.length) { esperando = true; mostrarPermiso(); }
-    else if (escena.estado === "permiso") poner("reposo", "A la espera");
+    else if (escena.estado === "permiso") poner("reposo");
     publicar();
     entregar();
   }
@@ -292,7 +277,7 @@ eventos.onmessage = m => {
     mostrarCarpeta(e.carpeta);
     $("mensajes").replaceChildren(); // lo de la carpeta anterior no se mezcla
     if (e.retomada) anotar("aviso", "Continúa la conversación anterior de esta carpeta.");
-    poner("reposo", "A la espera");
+    poner("reposo");
   }
   if (e.tipo === "permiso") {
     permisos.push(e.permiso);
@@ -302,13 +287,11 @@ eventos.onmessage = m => {
       if (!$<HTMLInputElement>("voz").checked) escuchar(true); // sin aviso hablado, se escucha ya
     }
   }
-  if (e.tipo === "permitido") { anotar("yo", `Permitido: ${e.archivo}`); if (escena.estado === "pensando") rotular(`Modificando ${e.archivo.split("/").at(-1)}`); }
+  if (e.tipo === "permitido") { anotar("yo", `Permitido: ${e.archivo}`); }
   if (e.tipo === "encargo") anotar("yo", `Encargado: ${e.detalle}`);
   if (e.tipo === "ejecutado")anotar("yo", `${e.bien ? "Ejecutado" : "Sin éxito"}: ${e.orden}`);
   if (e.tipo === "permiso-resuelto") resolverPermiso(e.id);
-  if (e.tipo === "respuesta") alResponder(e);
-  if (e.tipo === "actividad" && escena.estado === "pensando") rotular(HERRAMIENTAS[e.herramienta] ?? (e.herramienta.startsWith("mcp__escritorio__") ? "Colocando ventanas" : /^mcp__(blender|comfyui)__/.test(e.herramienta) ? `Usando ${NOMBRES[e.herramienta.split("__")[1]]}` : "Trabajando"));
-};
+  if (e.tipo === "respuesta") alResponder(e);};
 eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; mostrarAgentes([]); for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
 
 /* ---------- Permisos ---------- */
@@ -330,12 +313,12 @@ function notaDe(p: Permiso) {
 function mostrarPermiso(texto = "") {
   const p = permisos[0];
   observacion = { id: p.id, texto };
-  poner("permiso", "Necesito su permiso"); // qué se pide, el cambio y la nota salen en el aviso, desde publicar()
+  poner("permiso"); // qué se pide, el cambio y la nota salen en el aviso, desde publicar()
 }
 /** Vuelve a lo que estuviera pendiente: un permiso o nada. */
-function reposar(rotulo = "A la espera") {
+function reposar() {
   if (permisos.length) mostrarPermiso();
-  else poner("reposo", rotulo);
+  else poner("reposo");
 }
 async function decidir(permitir: boolean, mensaje = "", todo = false) {
   const p = permisos[0];
@@ -367,8 +350,8 @@ function resolverPermiso(id: string) {
   dudas = 0;
   if (escena.estado === "permiso" || escena.estado === "pensando") {
     if (permisos.length) mostrarPermiso();
-    else if (esperando) poner("pensando", "Pensando");
-    else poner("reposo", "A la espera");
+    else if (esperando) poner("pensando");
+    else poner("reposo");
   }
   entregar();
 }
@@ -434,7 +417,7 @@ async function escuchar(automatica = false, global = false) {
     if (!consultado) callar(true);
     else if (!automatica) callarVoz();
     if (!toma) {
-      poner("pensando", "Abriendo el micrófono");
+      poner("pensando");
       flujo = await microfono;
       if (esta.automatica) await new Promise<void>(r => { esta.empezar = r; setTimeout(r, ECO_MS); });
       if (esta.suelto) { grabacion = undefined; return descartar("Micrófono listo", "Mantenga pulsado hasta terminar de hablar."); }
@@ -442,7 +425,7 @@ async function escuchar(automatica = false, global = false) {
     }
     const { trozos, grabadora, fin, inicio } = toma;
     situar("micro", "lista", flujo!.getAudioTracks()[0].label || "Permitido");
-    poner("escuchando", "Le escucho");
+    poner("escuchando");
 
     contexto = new AudioContext();
     const analizador = contexto.createAnalyser(), muestras = new Float32Array(1024);
@@ -480,7 +463,7 @@ async function escuchar(automatica = false, global = false) {
 }
 async function transcribir(trozos: Blob[], este: Pendiente) {
   pendientes.push(este);
-  poner("pensando", "Transcribiendo");
+  poner("pensando");
   let fallo = "";
   try {
     const audio = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await new Blob(trozos).arrayBuffer());
@@ -498,10 +481,10 @@ async function transcribir(trozos: Blob[], este: Pendiente) {
   entregar();
 }
 /** Tras una grabación sin nada que entregar, vuelve a lo que hubiera: otro dictado a medio transcribir, un permiso o nada. */
-function descartar(rotulo?: string, frase?: string) {
-  if (frase) avisarFuera(`${rotulo}. ${frase}`, true);
-  if (pendientes.length && !permisos.length) poner("pensando", "Transcribiendo");
-  else reposar(rotulo);
+function descartar(motivo?: string, consejo?: string) {
+  if (motivo) avisarFuera(`${motivo}. ${consejo}`, true);
+  if (pendientes.length && !permisos.length) poner("pensando");
+  else reposar();
 }
 /** Avisa sin tapar el dictado en curso. */
 function informar(texto: string) {
@@ -613,4 +596,4 @@ $("escribir").onsubmit = async e => {
   await callar(true);
   entregar();
 };
-poner("reposo", "A la espera");
+poner("reposo");
