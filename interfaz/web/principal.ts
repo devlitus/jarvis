@@ -143,7 +143,7 @@ setInterval(() => {
 /* ---------- Piezas ---------- */
 type Pieza = { situacion: "cargando" | "lista" | "error"; detalle: string };
 const piezas: Record<string, Pieza> = { micro: { situacion: "cargando", detalle: "Pedirá permiso la primera vez" } };
-const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", agentes: "Agentes", voz: "Voz", blender: "Blender", comfyui: "ComfyUI", escritorio: "Ventanas" };
+const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", agentes: "Agentes", voz: "Voz", blender: "Blender", comfyui: "ComfyUI", escritorio: "Ventanas", sandbox: "Sandbox" };
 const VISIBLES = ["micro", "oido", "claude", "agentes"]; // las que muestra «Comprobación»
 let sesion = { falta: false, entrando: false }; // de Claude, en la cuenta que se usa
 const entrar = () => { pedir("/sesion", "{}").catch(() => {}); };
@@ -292,7 +292,7 @@ eventos.onmessage = m => {
   if (e.tipo === "ejecutado")anotar("yo", `${e.bien ? "Ejecutado" : "Sin éxito"}: ${e.orden}`);
   if (e.tipo === "permiso-resuelto") resolverPermiso(e.id);
   if (e.tipo === "respuesta") alResponder(e);};
-eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; mostrarAgentes([]); for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio"]) situar(k, "error", "Sin conexión con el servidor"); };
+eventos.onerror = () => { sesion = { falta: false, entrando: false }; escena.agentes = 0; mostrarAgentes([]); for (const k of ["oido", "claude", "agentes", "voz", "blender", "comfyui", "escritorio", "sandbox"]) situar(k, "error", "Sin conexión con el servidor"); };
 
 /* ---------- Permisos ---------- */
 const permisos: Permiso[] = [];

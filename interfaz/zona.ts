@@ -89,6 +89,13 @@ export class Zona {
       return ![resolve(ruta), real].some(r => oculta(relative(base, r)));
     } catch { return false; }
   }
+  /** Está en algo excluido o reservado, aunque no haya zona: no se copia al sandbox. Ante la duda, lo está. */
+  vetada(ruta: string) {
+    try {
+      const nominal = resolve(ruta), real = rutaReal(nominal);
+      return [nominal, real].some(r => !clara(r) || RESERVADAS.test(r) || this.#excluidas.some(e => contiene(e, r) || contiene(rutaReal(e), r)));
+    } catch { return true; }
+  }
   /** Raíz de la copia de un agente que la contiene, si su repositorio está en la zona: sus tramos se cuentan desde ella. */
   #copiaDe(real: string) {
     const repositorio = /\\\.claude\\worktrees\\/i.test(real) ? repositorioDe(real) : undefined;

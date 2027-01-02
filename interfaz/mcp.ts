@@ -1,5 +1,5 @@
 /**
- * Servidores MCP de Jarvis: Blender, ComfyUI y el del propio escritorio (escritorio.ts), y ninguno más.
+ * Servidores MCP de Jarvis: Blender, ComfyUI y los dos propios, el escritorio (escritorio.ts) y el sandbox (sandbox.ts), y ninguno más.
  *
  * Un servidor MCP es un programa que ofrece herramientas a Claude. Aquí se localizan en el equipo y se decide
  * qué herramientas se usan sin preguntar. Lo que no figure en ACCIONES se consulta siempre: así, una actualización
@@ -9,8 +9,8 @@ import { existsSync, globSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, extname, join, relative, resolve } from "node:path";
 
-export type Servidor = "blender" | "comfyui" | "escritorio";
-export const SERVIDORES: Record<Servidor, string> = { blender: "Blender", comfyui: "ComfyUI", escritorio: "el escritorio" };
+export type Servidor = "blender" | "comfyui" | "escritorio" | "sandbox";
+export const SERVIDORES: Record<Servidor, string> = { blender: "Blender", comfyui: "ComfyUI", escritorio: "el escritorio", sandbox: "el sandbox" };
 
 /* ---------- Localización ---------- */
 // La extensión abre Blender en segundo plano sin darle una entrada propia: en Windows hereda la del servidor y se bloquea
@@ -21,7 +21,7 @@ function buscar(carpeta: string | undefined, patron: string) {
   if (!carpeta || !existsSync(carpeta)) return;
   return globSync(patron, { cwd: carpeta }).map(r => join(carpeta, r)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
-function localizar(servidor: Exclude<Servidor, "escritorio">) {
+function localizar(servidor: "blender" | "comfyui") {
   const { LOCALAPPDATA, APPDATA, ProgramFiles, PATH = "" } = process.env;
   if (servidor === "blender") {
     // La extensión vive en una carpeta con el identificador del perfil de Claude, que puede cambiar: se busca, no se fija.
@@ -38,12 +38,14 @@ function localizar(servidor: Exclude<Servidor, "escritorio">) {
   const comfy = command && join(dirname(command), "comfy.exe");
   return { command, args: [], env: comfy && existsSync(comfy) ? { COMFY_BIN: comfy } : {} };
 }
-/** Configuración para `--mcp-config` con los servidores encontrados, y cuáles faltan. «escritorio» es la dirección del propio, si lo hay. */
-export function prepararMcp(escritorio?: string) {
+/** Configuración para `--mcp-config` con los servidores encontrados, y cuáles faltan. Los propios están en «direccion»; el escritorio, si lo hay. */
+export function prepararMcp(direccion: string, escritorio: boolean) {
   const mcpServers: Record<string, object> = {}, faltan: Servidor[] = [];
   // Sus herramientas están siempre a la vista: son pocas, y buscarlas retrasaría cada «abre…».
-  if (escritorio) mcpServers.escritorio = { type: "http", url: `${escritorio}/mcp`, headers: { Origin: escritorio }, alwaysLoad: true };
+  const propio = (ruta: string) => ({ type: "http", url: direccion + ruta, headers: { Origin: direccion }, alwaysLoad: true });
+  if (escritorio) mcpServers.escritorio = propio("/mcp");
   else faltan.push("escritorio");
+  mcpServers.sandbox = propio("/mcp/sandbox"); // si falta Ubuntu o Docker, lo dice al usarlo
   for (const s of ["blender", "comfyui"] as const) {
     const { command, args, env } = localizar(s);
     if (command && existsSync(command)) mcpServers[s] = { command, args, env };
@@ -55,7 +57,7 @@ export function prepararMcp(escritorio?: string) {
 /* ---------- Qué hace cada herramienta y cuáles se consultan ---------- */
 type Entrada = Record<string, any>;
 type Accion = { titulo: string | ((e: Entrada) => string); /** Por qué se consulta; vacío si se usa sin preguntar. */ motivo?: string | ((e: Entrada, c: Contexto) => string) };
-type Contexto = { raiz: string; amplia: boolean; /** Carpeta propia de Jarvis para lo que genera ComfyUI. */ salida: string; recuperable: (ruta: string) => boolean; protegido: (ruta: string) => boolean };
+type Contexto = { raiz: string; amplia: boolean; /** Carpeta propia de Jarvis para lo que genera ComfyUI. */ salida: string; recuperable: (ruta: string) => boolean; protegido: (ruta: string) => boolean; /** Por qué se consulta un uso del sandbox. */ sandbox: (e: Entrada) => string };
 
 const corto = (x: unknown, maximo = 80) => { const t = String(x ?? "").replace(/\s+/g, " ").trim(); return t.length > maximo ? t.slice(0, maximo) + "…" : t; };
 const archivo = (x: unknown) => corto(basename(String(x ?? "")));
@@ -89,6 +91,13 @@ const ACCIONES: Record<Servidor, Record<string, Accion>> = {
     dejar_solo: consulta("Minimizar las demás ventanas"),
     // El servidor decide antes si se consulta: a una carpeta reciente se cambia sin preguntar.
     proyecto: { titulo: e => con("Cambiar de proyecto", corto(e.nombre)), motivo: "Podré modificar sus archivos sin preguntar." },
+  },
+  // Sin red y con archivos del proyecto no se consulta: nada de lo que haga sale del contenedor.
+  sandbox: {
+    ejecutar: {
+      titulo: e => con(e.preparacion ? "Instalar paquetes y ejecutar en el sandbox" : "Ejecutar en el sandbox", corto(e.preparacion ? `${e.preparacion}; ${e.orden}` : e.orden)),
+      motivo: (e, c) => c.sandbox(e),
+    },
   },
   blender: {
     execute_blender_code: { titulo: "Ejecutar código en Blender", motivo: CODIGO },
@@ -189,6 +198,7 @@ const ETIQUETAS: Record<string, string> = {
   relative_path: "Carpeta", filename: "Nombre del archivo", version: "Versión", name: "Nombre", prompt: "Petición", params: "Parámetros", target: "Qué se actualiza",
   extra_args: "Opciones de arranque", paths: "Archivos", overwrite: "Sobrescribir", prompt_id: "Trabajo", download_id: "Descarga", overrides: "Valores nuevos",
   confirm_spend: "Gasto autorizado", confirm_network_exposure: "Apertura a la red autorizada", confirm_kill_untracked: "Cierre de otro servidor autorizado",
+  entorno: "Entorno", preparacion: "Preparación, con red", orden: "Orden, sin red", rutas: "Se copiará", segundos: "Tiempo máximo, en segundos",
   wait: "Esperar a que termine", timeout_seconds: "Espera máxima, en segundos",
 };
 /** Todos los datos de la petición, uno por línea y sin omitir ninguno; el código, al final y tal cual. */
@@ -200,7 +210,7 @@ function detallar({ code, ...resto }: Entrada) {
 }
 
 export function separar(herramienta: string) {
-  const [, servidor, nombre] = /^mcp__(blender|comfyui|escritorio)__(.+)$/.exec(herramienta) ?? [];
+  const [, servidor, nombre] = /^mcp__(blender|comfyui|escritorio|sandbox)__(.+)$/.exec(herramienta) ?? [];
   return servidor ? { servidor: servidor as Servidor, nombre } : undefined;
 }
 /** Explica una llamada en español. Con «motivo», hay que consultarla. */

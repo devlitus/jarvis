@@ -321,9 +321,30 @@ Abra la conversación, arrastre un archivo a cualquier parte de la ventana o có
 
 #### Blender y ComfyUI
 
-Además del suyo, Jarvis usa estos dos servidores MCP y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis sigue funcionando; «Comprobación» no lo muestra, pero puede preguntárselo.
+Además de los suyos, el del escritorio y el del [sandbox](#sandbox), Jarvis usa estos dos servidores MCP y ningún otro. Los busca al empezar cada conversación: la extensión de Blender de la aplicación de Claude y `comfy-mcp.exe`, de Python. Para indicar otra ruta, defina `JARVIS_BLENDER_MCP` o `JARVIS_COMFY_MCP`. Si falta uno, Jarvis sigue funcionando; «Comprobación» no lo muestra, pero puede preguntárselo.
 
 Consultar, capturar, renderizar y generar con modelos locales no pide permiso. Sí lo piden, y exigen un «permítelo»: ejecutar código en Blender, instalar o descargar, gastar créditos, detener ComfyUI y sobrescribir archivos sin copia en Git. La lista completa está en `interfaz/mcp.ts`; lo que no figure en ella también se consulta.
+
+#### Sandbox
+
+Para probar código ajeno sin ejecutarlo en Windows, Jarvis y sus subagentes disponen de un sandbox: un contenedor de Docker (un Linux aislado) que se crea para cada encargo y se borra al terminar, también si falla, se cancela o se agota el tiempo. Solo entra ahí la orden que se prueba; Claude sigue en Windows. Está en `interfaz/sandbox.ts`.
+
+Necesita WSL2 con Ubuntu y, dentro, Docker (probado con la versión 29), utilizable por su usuario sin `sudo`. Usa la distribución predeterminada de WSL; para otra, defina `JARVIS_SANDBOX_WSL`. Ubuntu se arranca solo al usarlo, y con él los contenedores que tenga configurados para iniciarse. Sin Ubuntu o Docker, Jarvis funciona igual y avisa al intentarlo. La primera vez descarga las imágenes oficiales de Node (90 MB) y de Python (46 MB).
+
+- **Aislamiento:** sin red, sin acceso a los discos ni a Ubuntu, sin administrador y con topes: 3 GB de memoria, 2 procesadores, 512 procesos, 1 GB para los archivos y 10 minutos. Claude no puede cambiar estas opciones. Como máximo hay dos a la vez.
+- **Qué entra:** una copia de los archivos indicados, hasta 200 MB, sin `.git`, `node_modules`, enlaces ni archivos que suelen llevar credenciales (`.env`, `.npmrc`, claves…); Claude recibe la lista de lo que falta. De las carpetas excluidas de la [zona de trabajo](#zona-de-trabajo) no se copia nada.
+- **Qué sale:** el texto, recortado, y los archivos nuevos o modificados, en una carpeta de `~/.jarvis/sandbox`. Los originales no cambian. Se descartan los enlaces y los nombres peligrosos en Windows, y se conservan los 20 últimos resultados.
+- **Permisos:** sin red y con archivos del proyecto o de la zona no pregunta. Pide un «permítelo» para copiar archivos de otro sitio y para instalar dependencias.
+- **Dependencias:** se instalan antes, en otro contenedor que solo llega a los registros de npm o de PyPI a través de un intermediario, y no a Windows, a Ubuntu ni a la red local. La orden se ejecuta después, ya sin red.
+
+Límites:
+
+- No es una garantía ante código hostil avanzado: el contenedor comparte el núcleo de Linux con Ubuntu, y un fallo del núcleo o de Docker permitiría salir de él. Para algo que crea malicioso, use un equipo aparte.
+- Un paquete malicioso podría enviar a internet, mientras se instala, los archivos copiados. La detección de credenciales va por el nombre del archivo, no por su contenido.
+- No sirve para programas de Windows.
+- Lo que devuelve no es de fiar: revíselo antes de abrirlo.
+
+`pnpm -C interfaz probar` lo comprueba con contenedores reales, en un par de minutos.
 
 #### Subagentes
 
@@ -383,6 +404,9 @@ interfaz/
   modelos.ts          Modelos que se descargan, con su versión y su hash
   instalador/         Genera el instalador de Windows
   escritorio.ts       Herramientas para abrir y colocar programas
+  sandbox.ts          Ejecución de código ajeno en un contenedor desechable
+  sandbox-tar.ts      Qué archivos entran y salen de él
+  pruebas/            Pruebas automáticas del sandbox
   uso.ts              Consumo de la ventana de 5 horas de Claude
   cuentas.ts          Cuenta de Claude en uso y qué comparte con la otra
   web/                Páginas: conversación, figura y panel
