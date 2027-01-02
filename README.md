@@ -209,7 +209,7 @@ Lo ofrece a Claude un servidor MCP (un programa que le da herramientas) dentro d
 
 El aro que rodea la figura se llena con lo gastado de la ventana de 5 horas de la suscripción, y debajo se lee el porcentaje y la hora a la que se renueva. Es ámbar desde el 75 % y rojo desde el 90 %; al llegar ahí, Jarvis avisa de viva voz una vez por ventana. La interfaz ampliada lo muestra en la franja superior, junto a «Claude», con un indicador graduado de los mismos colores.
 
-El dato sale de la orden [`/usage`](https://code.claude.com/docs/en/agent-sdk/typescript) de Claude Code, que no gasta cuota. Se consulta cada cinco minutos y después de cada respuesta. Si no está disponible, no hay aro. Anthropic declara experimental su formato: una actualización de Claude Code podría dejarlo sin dato.
+El dato sale de la orden [`/usage`](https://code.claude.com/docs/en/agent-sdk/typescript) de Claude Code, que no gasta cuota. Se consulta al arrancar, cada cinco minutos y después de cada respuesta. Al reiniciar se ve enseguida la última cifra, guardada en `~/.jarvis/uso.json`, si su ventana no se ha renovado. Si no está disponible, no hay aro. Anthropic declara experimental su formato: una actualización de Claude Code podría dejarlo sin dato.
 
 #### Cuentas de Claude
 

@@ -103,7 +103,7 @@ type Situacion = "cargando" | "lista" | "error";
 const SIN_ESCRITORIO = "Solo está disponible en la aplicación de escritorio, compilada con esta versión";
 const piezas: Record<Pieza,{ situacion: Situacion; detalle: string }> = {
   oido: { situacion: "cargando", detalle: "Cargando Whisper" },
-  claude: { situacion: "cargando", detalle: "Se inicia con el primer mensaje" },
+  claude: { situacion: "cargando", detalle: MODELO }, // se inicia con el primer mensaje
   agentes: { situacion: "lista", detalle: "Ninguno en marcha" },
   voz: { situacion: "cargando", detalle: "Buscando el servidor de voz" },
   blender: { situacion: "cargando", detalle: "Se conecta con el primer mensaje" },
@@ -619,7 +619,7 @@ function cerrarClaude() {
   anterior?.kill();
   porEmpezar = 0;
   atender([]); // sus tareas se van con él: la página no debe seguir dándolas por en marcha
-  situarClaude("cargando", "Se inicia con el primer mensaje");
+  situarClaude("cargando", MODELO);
 }
 function conversacionNueva() {
   sesion = relevo = "";
@@ -973,6 +973,7 @@ function iniciar() {
   seguirVoz();
   mostrarClaude();
   comprobarSesion();
+  consumo.recordar();
   consumo.refrescar();
 }
 

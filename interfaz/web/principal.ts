@@ -163,7 +163,7 @@ function pintarPiezas() {
     const { situacion, detalle } = piezas[k], caja = nodo("p", `dato ${k} ${situacion}`), texto = nodo("span", "detalle", k === "micro" && situacion === "lista" ? marcaDe(detalle) : detalle);
     texto.title = `${NOMBRES[k]}: ${detalle}`;
     caja.append(nodo("b", "", k === "micro" && situacion === "lista" && AURICULARES.test(detalle) ? "Auriculares" : NOMBRES[k]), texto);
-    if (k === "claude" && situacion === "lista" && uso) caja.append(consumoDe(uso));
+    if (k === "claude" && situacion !== "error" && uso) caja.append(consumoDe(uso));
     if (k === "claude" && sesion.falta) {
       const boton = Object.assign(document.createElement("button"), { textContent: sesion.entrando ? "Termine en el navegador" : "Iniciar sesión", disabled: sesion.entrando, onclick: entrar });
       caja.append(boton);

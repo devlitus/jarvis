@@ -53,6 +53,12 @@ export class Consumo {
     this.#alCambiar = alCambiar;
     this.#avisar = avisar;
   }
+  /** Al arrancar: enseña la última cifra guardada de la cuenta, si su ventana no se ha renovado, hasta que llegue la nueva. */
+  recordar() {
+    const ultima = this.#leer().ultimas?.[this.#claude().cuenta], renueva = new Date(ultima?.renueva ?? NaN);
+    if (typeof ultima?.porcentaje !== "number" || !(renueva.getTime() > Date.now())) return;
+    this.#mostrar({ porcentaje: ultima.porcentaje, renueva });
+  }
   /** Consulta ahora, o en cuanto pase el mínimo, y después cada cierto tiempo. */
   refrescar() {
     if (!this.#consulta) this.#programar(Math.max(0, this.#ultima + MINIMO_MS - Date.now()));
@@ -94,10 +100,14 @@ export class Consumo {
     p.on("error", () => acabar());
     p.on("close", () => acabar(lectura));
   }
-  #anotar({ porcentaje, renueva }: Lectura, cuenta: string, rotulo: string) {
+  #mostrar({ porcentaje, renueva }: Lectura) {
     this.#poner({ porcentaje, hora: horaDe(renueva) });
     clearTimeout(this.#caducidad);
-    this.#caducidad = setTimeout(() => this.#poner(undefined), CADUCA_MS);
+    this.#caducidad = setTimeout(() => this.#poner(undefined), CADUCA_MS).unref();
+  }
+  #anotar({ porcentaje, renueva }: Lectura, cuenta: string, rotulo: string) {
+    this.#mostrar({ porcentaje, renueva });
+    this.#guardar({ ultimas: { ...this.#leer().ultimas, [cuenta]: { porcentaje, renueva: renueva?.toISOString() } } });
     if (porcentaje >= AVISO && renueva && !this.#avisada(renueva, cuenta)) {
       const hora = horaDe(renueva);
       this.#avisar(`Señor, lleva gastado el ${porcentaje} por ciento de la ventana de cinco horas de Claude${rotulo && `, ${rotulo}`}. Se renueva a ${/^1:/.test(hora) ? "la" : "las"} ${hora}.`);
@@ -110,17 +120,19 @@ export class Consumo {
   }
   /** Si ya se avisó en esta ventana de esa cuenta, también antes de reiniciar Jarvis. Si no, lo anota. */
   #avisada(renueva: Date, cuenta: string) {
-    const archivo = join(this.#datos, "uso.json");
-    let avisadas: Record<string, string> = {};
-    try {
-      const { avisada, avisadas: porCuenta } = JSON.parse(readFileSync(archivo, "utf8"));
-      avisadas = { ...porCuenta ?? { dev: avisada } }; // antes solo se usaba la predeterminada
-      if (Math.abs(new Date(avisadas[cuenta]).getTime() - renueva.getTime()) < MISMA_VENTANA_MS) return true;
-    } catch { /* todavía no se ha avisado nunca */ }
+    const { avisada, avisadas = { dev: avisada } } = this.#leer(); // antes solo se usaba la predeterminada
+    if (Math.abs(new Date(avisadas[cuenta]).getTime() - renueva.getTime()) < MISMA_VENTANA_MS) return true;
+    this.#guardar({ avisadas: { ...avisadas, [cuenta]: renueva.toISOString() } });
+    return false;
+  }
+  /** Lo guardado en uso.json: «avisadas» y «ultimas», por cuenta. Vacío si no existe o no se entiende. */
+  #leer(): any {
+    try { return JSON.parse(readFileSync(join(this.#datos, "uso.json"), "utf8")) ?? {}; } catch { return {}; }
+  }
+  #guardar(cambios: object) {
     try {
       mkdirSync(this.#datos, { recursive: true });
-      writeFileSync(archivo, JSON.stringify({ avisadas: { ...avisadas, [cuenta]: renueva.toISOString() } }));
-    } catch (e) { console.error("No se ha podido anotar el aviso de consumo:", e); }
-    return false;
+      writeFileSync(join(this.#datos, "uso.json"), JSON.stringify({ ...this.#leer(), ...cambios }));
+    } catch (e) { console.error("No se ha podido guardar el consumo:", e); }
   }
 }
