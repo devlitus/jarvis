@@ -401,12 +401,13 @@ $inicio.FileName = $env:JARVIS_RUTA
 $inicio.WorkingDirectory = [IO.Path]::GetDirectoryName($env:JARVIS_RUTA)
 $inicio.UseShellExecute = $true
 [void][Diagnostics.Process]::Start($inicio)`;
-const lanzar = (ruta: string) => powershell(ABRIR, "", { JARVIS_RUTA: ruta });
-export async function abrir(raiz: string, relativa: unknown, confirmado: boolean, con: (ruta: string) => Promise<unknown> = lanzar) {
+export async function lanzar(ruta: string) { await powershell(ABRIR, "", { JARVIS_RUTA: ruta }); }
+/** Cómo se abre un archivo: «lanzar» o, desde el servidor, dentro de la interfaz ampliada. Con aviso, si no ha quedado donde debía. */
+export type Abridor = (ruta: string) => Promise<{ aviso?: string } | void>;
+export async function abrir(raiz: string, relativa: unknown, confirmado: boolean, con: Abridor = lanzar): Promise<{ confirmar?: true; aviso?: string }> {
   const { nombre, real } = await archivo(raiz, relativa);
   if (!confirmado && (EJECUTABLE.test(nombre) || EJECUTABLE.test(real))) return { confirmar: true };
-  await con(real);
-  return {};
+  return { ...await con(real) };
 }
 export async function adjuntar(raiz: string, relativa: unknown, adjuntos: Adjuntos) {
   const { nombre, real, tamano } = await archivo(raiz, relativa);
@@ -461,7 +462,7 @@ async function mostrar(raiz: string, ruta: string, pedidos: string[], seguir: (v
     ...faltan.length && { no_estan: faltan },
   });
 }
-async function abrirDocumento(raiz: string, ruta: string, seguir: (vista: Vista) => void, con: (ruta: string) => Promise<unknown>) {
+async function abrirDocumento(raiz: string, ruta: string, seguir: (vista: Vista) => void, con: Abridor) {
   if (!ruta) return mostrar(raiz, ruta, [], seguir);
   const { ruta: completa, info } = await elemento(raiz, ruta);
   if (info.isDirectory() || info.isSymbolicLink() && await stat(completa).then(s => s.isDirectory(), () => false)) return mostrar(raiz, ruta, [], seguir);
@@ -469,11 +470,11 @@ async function abrirDocumento(raiz: string, ruta: string, seguir: (vista: Vista)
   const admitido = (r: string) => DOCUMENTOS.test(extname(r));
   if (!admitido(completa)) throw vetado();
   // Si es un enlace, cuenta también lo que de verdad se abre.
-  const r = await abrir(raiz, ruta, false, async real => { if (!admitido(real)) throw vetado(); await con(real); });
+  const r = await abrir(raiz, ruta, false, async real => { if (!admitido(real)) throw vetado(); return con(real); });
   if (r.confirmar) throw vetado();
   const final = await comoEsta(raiz, ruta);
   seguir({ raiz, ruta: padreDe(final), elegidos: [nombreDe(final)] });
-  return `Abierto: «${nombreDe(final)}».`;
+  return [`Abierto: «${nombreDe(final)}».`, r.aviso].filter(Boolean).join(" ");
 }
 /** Se elige antes lo que se va a borrar, para que se vea; al terminar se avisa de lo que se ha ido. */
 async function borrarViendo(raiz: string, elementos: string[], seguir: (vista: Vista) => void, registro: string, reciclar: typeof borrarRutas) {
@@ -546,7 +547,7 @@ async function vaciarDe(raiz: string, pedidos: string[], seguir: (vista: Vista) 
 }
 async function actuar(
   { accion, ruta, elementos, destino, nombre }: Peticion, raiz: string, seguir: (vista: Vista) => void,
-  registro: string, reciclar: typeof borrarRutas, con: (ruta: string) => Promise<unknown>,
+  registro: string, reciclar: typeof borrarRutas, con: Abridor,
 ) {
   if (accion === "mostrar") return mostrar(raiz, ruta, elementos, seguir);
   if (accion === "abrir") return abrirDocumento(raiz, ruta, seguir, con);
@@ -574,7 +575,7 @@ async function actuar(
 /** Lo que hace la herramienta «explorador»; «seguir» lleva al panel. «con» se sustituye en las pruebas. */
 export async function manejar(
   entrada: any, raiz: string, seguir: (vista: Vista) => void,
-  registro = papelera.REGISTRO, reciclar = borrarRutas, con: (ruta: string) => Promise<unknown> = lanzar,
+  registro = papelera.REGISTRO, reciclar = borrarRutas, con: Abridor = lanzar,
 ): Promise<string> {
   try { return await actuar(leerEntrada(entrada, raiz), raiz, seguir, registro, reciclar, con); }
   catch (e) { throw new Rechazo(motivo(e)); }
@@ -582,11 +583,12 @@ export async function manejar(
 
 /* ---------- Peticiones de la página ---------- */
 /** «actual» es la carpeta de trabajo: si ya no es la que la página está mostrando, no se hace nada. */
-export async function atender(accion: string, datos: any, actual: string, adjuntos: Adjuntos, registro = papelera.REGISTRO): Promise<object> {
+export async function atender(accion: string, datos: any, actual: string, adjuntos: Adjuntos, registro = papelera.REGISTRO, con: Abridor = lanzar): Promise<object> {
   if (typeof datos.raiz !== "string" || !isAbsolute(datos.raiz) || relative(datos.raiz, actual) !== "") throw new Rechazo("La carpeta de trabajo ha cambiado: no he hecho nada");
   try {
     if (accion === "listar") return await listar(actual, datos.ruta);
-    if (accion === "abrir") return await abrir(actual, datos.ruta, datos.confirmado === true);
+    // Lo que se confirma es lo que puede ejecutar algo: se lanza en Windows, desde su propia carpeta.
+    if (accion === "abrir") return await (datos.confirmado === true ? abrir(actual, datos.ruta, true) : abrir(actual, datos.ruta, false, con));
     if (accion === "adjuntar") return await adjuntar(actual, datos.ruta, adjuntos);
     if (accion === "carpeta") return await crearCarpeta(actual, datos.ruta, String(datos.nombre)) ?? {};
     if (accion === "archivo") return await crearArchivo(actual, datos.ruta, String(datos.nombre)) ?? {};

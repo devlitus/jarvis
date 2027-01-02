@@ -286,7 +286,7 @@ async function abrir(e: Elemento, confirmado = false, destino = unir(ruta, e.nom
   if (e.carpeta) return ir(destino);
   const de = raiz, en = ruta, r = await pedir("abrir", { ruta: destino, confirmado });
   if (de !== raiz || en !== ruta) return; // ya se está mirando otra cosa
-  if (r.error) return avisar(r.error);
+  if (r.error || r.aviso) return avisar(r.error ?? r.aviso);
   if (r.confirmar) preguntar(`«${e.nombre}» puede ejecutar código. ¿Abrirlo?`, "Abrir", () => abrir(e, true, destino));
 }
 /** Aparecen en «Archivos» como si se hubieran arrastrado, con su mismo límite. */

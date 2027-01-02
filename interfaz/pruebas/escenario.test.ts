@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { Rechazo } from "../adjuntos.ts";
-import { alAbrirCarpeta, aplicacion, atenderMcp, escenario as compartido } from "../escritorio.ts";
+import { abrirDelExplorador, alAbrirCarpeta, aplicacion, atenderMcp, escenario as compartido } from "../escritorio.ts";
 import { destinoDe, Escenario, leerHueco, tramoDe } from "../escenario.ts";
 import { carpeta } from "./comun.ts";
 
@@ -200,6 +200,24 @@ describe("herramientas", () => {
     respuestas.encajar = { sobresale: true };
     assert.match(await usar("abrir", { que: join(r, "nota.txt") }), /sobresale/);
     compartido.perdido("11-22");
+  });
+  test("lo del explorador va dentro, también una ventana que ya tuviera el usuario; cerrada la ampliada, no abre nada", async () => {
+    assert.deepEqual(await abrirDelExplorador(join(r, "foto.PNG")), {});
+    assert.equal(compartido.imagen, "foto.PNG");
+    respuestas.abrir = { existente: { ...VENTANA, id: "5-6" } };
+    assert.deepEqual([await abrirDelExplorador(join(r, "nota.txt")), compartido.ventana], [{}, "5-6"]);
+    assert.deepEqual(ordenes.find(o => o.orden === "abrir"), { orden: "abrir", destino: join(r, "nota.txt"), nombre: "nota" });
+    assert.match(await usar("cerrar", {}), /Solo cierro lo que he abierto/); // sigue siendo del usuario
+    compartido.perdido("5-6");
+    respuestas.abrir = { ventana: { ...VENTANA, id: "7-8", administrador: true } };
+    assert.match((await abrirDelExplorador(join(r, "nota.txt")))!.aviso!, /fuera de la interfaz: .*administrador/);
+    respuestas.abrir = { sin_ventana: true };
+    assert.match((await abrirDelExplorador(join(r, "nota.txt")))!.aviso!, /ninguna ventana/);
+    respuestas.abrir = { error: "no hay programa" };
+    await assert.rejects(abrirDelExplorador(join(r, "nota.txt")), Rechazo);
+    respuestas.consulta = { ampliada: false };
+    ordenes.length = 0;
+    assert.deepEqual([await abrirDelExplorador(join(r, "nota.txt")), ordenes], [undefined, [{ orden: "consulta" }]]);
   });
   test("cerrada la ampliada, o con una aplicación anterior, todo sigue como antes", async () => {
     for (const consulta of [{ ampliada: false }, { error: "orden desconocida" }]) {

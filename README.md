@@ -235,7 +235,8 @@ La columna izquierda de la interfaz ampliada muestra la carpeta de trabajo: nave
 - Solo ve y cambia lo que hay dentro de la carpeta de trabajo, y no sigue los enlaces que salen de ella.
 - Nunca sobrescribe.
 - Borrar es siempre mandar a la papelera. No borra lo que está en una unidad sin papelera o lo que pasa del 90 % de su tamaño máximo, porque Windows lo destruiría sin avisar.
-- Antes de abrir un programa o un guion, pregunta.
+- Lo que se abre desde él, con doble clic o pidiéndoselo a Jarvis, aparece dentro de la interfaz ampliada, aunque su programa ya estuviera abierto. Con ella cerrada, en su ventana de Windows.
+- Antes de abrir un programa o un guion, pregunta, y lo lanza en Windows, fuera del marco.
 - Lo que hace usted en él no pide permiso.
 
 Jarvis también puede manejarlo: mostrar una carpeta o un archivo, abrir documentos (nada que pueda ejecutarse), crear, renombrar, copiar, mover, borrar, y ver, restaurar y vaciar lo borrado desde él, siempre dentro de la carpeta de trabajo y con el panel siguiendo la carpeta y la selección. Lo hace al momento, salvo:

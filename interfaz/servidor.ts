@@ -700,8 +700,10 @@ let relojProyecto: NodeJS.Timeout | undefined; // la espera entre el final de la
 const retenidos: { texto: string; anotacion: string }[] = []; // mensajes que esperan a que se resuelva el cambio
 let cerrado: Promise<unknown> = Promise.resolve(); // el último proceso de Claude cerrado ha terminado del todo
 
+/** Lo que se abre desde el explorador: dentro de la interfaz ampliada o, si está cerrada, en Windows. */
+const abrirArchivo: explorador.Abridor = async ruta => await escritorio.abrirDelExplorador(ruta) ?? explorador.lanzar(ruta);
 /** La herramienta «explorador» actúa sobre la carpeta de trabajo, y el panel de la página la sigue. */
-escritorio.alUsarExplorador(entrada => explorador.manejar(entrada, carpetas.actual, vista => emitir({ tipo: "explorador", ...vista })));
+escritorio.alUsarExplorador(entrada => explorador.manejar(entrada, carpetas.actual, vista => emitir({ tipo: "explorador", ...vista }), undefined, undefined, abrirArchivo));
 /** «abrir» una carpeta de la de trabajo, con la interfaz ampliada, la enseña en su explorador. */
 escritorio.alAbrirCarpeta(async ruta => {
   const dentro = relative(cuentas.rutaReal(carpetas.actual), cuentas.rutaReal(ruta));
@@ -1069,7 +1071,7 @@ const servidor = createServer(async (req, res) => {
       return responder(res, 200, adjuntos.guardar(decodeURIComponent(String(req.headers["x-nombre"] ?? "")), await cuerpo(req, MAXIMO_BYTES)));
     }
     if (ruta.startsWith("/explorador/")) // con muchos elementos seleccionados, la petición es larga
-      return responder(res, 200, await explorador.atender(ruta.slice(12), JSON.parse((await cuerpo(req, 2_000_000)).toString()), carpetas.actual, adjuntos));
+      return responder(res, 200, await explorador.atender(ruta.slice(12), JSON.parse((await cuerpo(req, 2_000_000)).toString()), carpetas.actual, adjuntos, undefined, ruta => escritorio.enTurno(() => abrirArchivo(ruta))));
     const datos = JSON.parse((await cuerpo(req, 100_000)).toString() || "{}");
     if (ruta === "/mensaje") {
       const texto = String(datos.texto ?? "").trim();
