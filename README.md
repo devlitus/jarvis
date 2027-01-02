@@ -154,7 +154,7 @@ Es una aplicación de escritorio hecha con Tauri 2, que muestra páginas web loc
 Tiene dos formas, que se relevan:
 
 - **Interfaz compacta:** solo la figura de Jarvis, en el centro del escritorio. Es la habitual.
-- **Interfaz ampliada:** la conversación, los archivos y los ajustes, a pantalla completa y sin marco ni botones de ventana, cada apartado en una placa de cristal girada hacia la figura; en una ventana estrecha se ven planos. Mientras está abierta, la figura se oculta; al cerrarla, vuelve.
+- **Interfaz ampliada:** la conversación, los archivos y los ajustes, a pantalla completa y sin marco ni botones de ventana, cada apartado en un marco unido por una línea a un arco graduado que rodea la figura; en una ventana estrecha se ven sin marco ni arco. Mientras está abierta, la figura se oculta; al cerrarla, vuelve.
 
 El color de la figura indica qué hace: azul, a la espera; verde, escuchando; violeta, pensando; celeste, hablando; ámbar, necesita permiso. Además, por cada subagente en marcha (hasta seis) la recorre una luz violeta, que destella y se apaga cuando termina.
 

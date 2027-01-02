@@ -1,5 +1,5 @@
 /**
- * Qué dice una ficha de puente.ts y qué hacen sus botones, igual en el panel del escritorio y en la placa de la interfaz
+ * Qué dice una ficha de puente.ts y qué hacen sus botones, igual en el panel del escritorio y en el aviso de la interfaz
  * ampliada: lo que se aprueba no puede depender de dónde se mire.
  */
 import { tituloDe, type Permiso } from "./cambio.ts";

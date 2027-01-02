@@ -94,7 +94,7 @@ function publicar() {
 }
 
 /* ---------- Aviso proyectado en la interfaz ampliada ---------- */
-let proyectada: Ficha | undefined, huella = "", relojPausa = 0; // la ficha que se ve en la placa
+let proyectada: Ficha | undefined, huella = "", relojPausa = 0; // la ficha que se ve en el aviso
 /** Lo mismo que el panel del escritorio, que no sale mientras esta ventana está en primer plano. */
 function pintarAviso(nueva: Ficha | undefined) {
   const nuevaHuella = JSON.stringify(nueva ?? "");
@@ -129,7 +129,7 @@ function avisarFuera(texto: string, breve = false) {
   if (breve && texto) relojAviso = window.setTimeout(() => avisarFuera(""), BREVE_MS);
   publicar();
 }
-/** Lo que piden los botones, sean del panel del escritorio o de la placa de esta ventana. */
+/** Lo que piden los botones, sean del panel del escritorio o del aviso de esta ventana. */
 function atender(m: ParaLaPrincipal) {
   if (m.tipo === "hola") publicar();
   if (m.tipo === "decidir" && permisos[0]?.id === m.id) decidir(m.permitir); // nunca sobre una petición distinta de la que se ve
