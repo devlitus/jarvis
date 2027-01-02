@@ -5,6 +5,7 @@
 import { Anillo, COMUN, PANTALLA, PUNTO_F, type Situacion } from "./anillo.ts";
 
 const MOTAS = 260;
+const LEJANIA = .95; // solo encoge la figura: la base, el arco y los apartados no cambian, y parecen más cerca
 const POLVO_V = COMUN + `
 uniform float px; out vec4 col;
 float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -81,7 +82,7 @@ function dibujar(ahora: number) {
   const dpr = Math.min(devicePixelRatio || 1, 1.5), W = Math.round(caja.width * dpr), H = Math.round(caja.height * dpr);
   if (!W || !H) return;
   if (lienzo.width !== W || lienzo.height !== H) { lienzo.width = W; lienzo.height = H; }
-  const radio = Math.min(zona.width, zona.height) / 2 * .88;
+  const radio = Math.min(zona.width, zona.height) / 2 * .88 * LEJANIA;
   const centrar = (x: number, y: number) => [(x - caja.left) / caja.width * 2 - 1, 1 - (y - caja.top) / caja.height * 2];
   const escalar = (r: number) => [r / caja.width * 2, r / caja.height * 2];
   // Las medidas «offset» no cuentan la transformación con la que la figura baja ante un aviso.
