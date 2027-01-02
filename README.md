@@ -196,7 +196,15 @@ También funciona sin la aplicación, sin figura ni colocación de ventanas: `pn
 
 #### Programas alrededor de la figura
 
-Pida a Jarvis que abra un programa, una carpeta o un documento: coloca el primero a la derecha, el segundo a la izquierda y los demás repartiendo la altura. También entiende «ponlo a la izquierda» y «deja solo este», que minimiza las demás ventanas sin cerrar ninguna.
+Pida a Jarvis que abra un programa, una carpeta o un documento: con la interfaz ampliada cerrada, coloca el primero a la derecha, el segundo a la izquierda y los demás repartiendo la altura. También entiende «ponlo a la izquierda», «ciérralo» (solo lo que ha abierto él, y sin forzarlo) y «deja solo este», que minimiza las demás ventanas sin cerrar ninguna.
+
+Con la interfaz ampliada abierta, lo que abre aparece dentro de ella:
+
+- **Programas y documentos:** su propia ventana, ajustada a un marco en el centro; la figura se aparta a la derecha. Cabe uno: al abrir otro, el anterior se minimiza. Si no admite el tamaño del marco, queda centrada y sobresale. Al cerrar la ampliada se minimiza, y vuelve con ella.
+- **Imágenes** (PNG, JPEG, GIF, WebP y BMP): en el propio marco, sin abrir otro programa.
+- **Audio** (MP3, WAV, FLAC, OGG y M4A): en un reproductor arriba, que se pausa al empezar a dictar.
+- **Carpetas de la carpeta de trabajo:** en el explorador. Las demás, en el Explorador de Windows, dentro del marco.
+- Mientras haya un programa en el marco, los permisos y avisos salen solo en el panel, sobre él.
 
 - Solo mueve lo que ha abierto él, salvo que le pida otra cosa. Si el programa ya estaba abierto, lo trae al frente sin moverlo.
 - Las ventanas de programas abiertos como administrador no se pueden mover: Windows no lo permite, y Jarvis lo dice.
@@ -428,6 +436,7 @@ interfaz/
   modelos.ts          Modelos que se descargan, con su versión y su hash
   instalador/         Genera el instalador de Windows
   escritorio.ts       Herramientas para abrir y colocar programas
+  escenario.ts        Lo que se abre dentro de la interfaz ampliada
   sandbox.ts          Ejecución de código ajeno en un contenedor desechable
   sandbox-tar.ts      Qué archivos entran y salen de él
   pruebas/            Pruebas automáticas

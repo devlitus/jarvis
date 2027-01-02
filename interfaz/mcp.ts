@@ -134,11 +134,13 @@ function tituloExplorador(e: Entrada) {
 
 const LADOS = (e: Entrada) => e.lado === "izquierda" || e.lado === "derecha" ? `a la ${e.lado}` : "";
 const ACCIONES: Record<Servidor, Record<string, Accion>> = {
-  // escritorio.ts solo abre programas del menú Inicio, sin argumentos, carpetas y documentos, y nunca cierra una ventana.
+  // escritorio.ts solo abre programas del menú Inicio, sin argumentos, carpetas y documentos, y solo cierra lo que ha abierto él,
+  // como con su botón: si hay algo sin guardar, pregunta el propio programa.
   escritorio: {
     // Solo dentro de la carpeta de trabajo y sin sobrescribir (explorador.ts).
     explorador: { titulo: tituloExplorador, motivo: delExplorador },
     abrir: { titulo: e => `${con("Abrir", corto(e.que))} ${LADOS(e)}`.trim() },
+    cerrar: consulta("Cerrar algo que ha abierto Jarvis"),
     ventanas: consulta("Consultar las ventanas abiertas"),
     colocar: { titulo: e => `Colocar una ventana ${LADOS(e)}`.trim() },
     interfaz: { titulo: e => e.forma === "compacta" ? "Cerrar la interfaz ampliada" : "Abrir la interfaz ampliada" },

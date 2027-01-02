@@ -6,6 +6,7 @@
 
 mod escritorio;
 mod figura;
+mod huesped;
 mod tecla;
 
 use std::{
@@ -20,7 +21,7 @@ use std::{
 };
 
 use tauri::{
-    AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::PageLoadEvent,
@@ -127,6 +128,7 @@ pub fn mostrar(app: &AppHandle) {
         let _ = ventana.show();
         let _ = ventana.unminimize();
         let _ = ventana.set_focus();
+        huesped::recuperar(app);
         let _ = ventana.eval("window.mostrada?.(true)");
     }
 }
@@ -134,6 +136,7 @@ pub fn mostrar(app: &AppHandle) {
 /// Oculta la conversación: queda la figura. La página sigue en marcha.
 fn esconder(app: &AppHandle) {
     if let Some(ventana) = app.get_webview_window("principal") {
+        huesped::guardar(); // antes de ocultarla, para que la figura no lo vea ocupando el centro
         let _ = ventana.hide();
         let _ = ventana.eval("window.mostrada?.(false)");
     }
@@ -172,9 +175,14 @@ fn main() {
     }
     let resultado = tauri::Builder::default()
         // Debe ser el primer complemento: una segunda ejecución solo trae la ventana al frente o, con --compactar, la oculta.
-        // Así la abre y la cierra escritorio.ts cuando el usuario lo pide de palabra.
+        // Así la abre y la cierra escritorio.ts cuando el usuario lo pide de palabra, y así le pasa el huésped (huesped.rs).
         .plugin(tauri_plugin_single_instance::init(|app, argumentos, _| {
-            if argumentos.iter().any(|a| a == "--compactar") { esconder(app) } else { mostrar(app) }
+            if huesped::recibir(app, &argumentos) {
+            } else if argumentos.iter().any(|a| a == "--compactar") {
+                esconder(app)
+            } else {
+                mostrar(app)
+            }
         }))
         .setup(|app| {
             let servidor = match arrancar_servidor() {
@@ -221,6 +229,7 @@ fn main() {
                 }
             });
             crear_icono(app.handle())?;
+            huesped::preparar(principal.hwnd()?.0 as _);
             figura::crear(app.handle(), &direccion)?;
             tecla::vigilar(move |aviso| {
                 let _ = principal.eval(match aviso {
@@ -231,8 +240,13 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!());
-    if let Err(e) = resultado {
-        mostrar_error(&format!("No se puede abrir la ventana: {e}"));
+        .build(tauri::generate_context!());
+    match resultado {
+        Ok(app) => app.run(|_, e| {
+            if let RunEvent::Exit = e {
+                huesped::liberar();
+            }
+        }),
+        Err(e) => mostrar_error(&format!("No se puede abrir la ventana: {e}")),
     }
 }

@@ -7,11 +7,14 @@
  *
  * Abrir se limita a lo que no puede hacer daño por sí solo: programas del menú Inicio, sin argumentos, carpetas y documentos
  * de este equipo. Lo demás sigue pasando por PowerShell, con sus controles de siempre.
+ *
+ * Con la interfaz ampliada abierta, lo que se abre aparece dentro de ella (escenario.ts); cerrada, alrededor de la figura.
  */
 import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
-import { extname, isAbsolute, join } from "node:path";
+import { basename, extname, isAbsolute, join } from "node:path";
 import { Rechazo } from "./adjuntos.ts";
+import { destinoDe, Escenario, type Colocado, type Hueco } from "./escenario.ts";
 
 const EXE = process.env.JARVIS_EXE;
 export const DISPONIBLE = Boolean(EXE);
@@ -37,14 +40,29 @@ function ordenar(orden: object) {
   });
 }
 /** Una segunda ejecución del programa pasa el aviso a la que está en marcha y termina: src-tauri/src/main.rs. */
-function relevar(ampliada: boolean) {
+function relevar(argumentos: string[]) {
   return new Promise<void>((bien, mal) => {
-    const p = spawn(EXE!, [ampliada ? "--ampliar" : "--compactar"], { windowsHide: true, timeout: 10_000, stdio: "ignore" });
+    const p = spawn(EXE!, argumentos, { windowsHide: true, timeout: 10_000, stdio: "ignore" });
     p.on("error", mal);
-    p.on("close", codigo => codigo === 0 ? bien() : mal(new Error("No he podido cambiar de interfaz")));
+    p.on("close", codigo => codigo === 0 ? bien() : mal(new Error("La aplicación de Jarvis no ha respondido")));
   });
 }
-const listar = async (): Promise<Ventana[]> => (await ordenar({ orden: "ventanas" })).ventanas;
+/** Lo que habla con la aplicación. Las pruebas lo sustituyen. */
+export const aplicacion = { ordenar, relevar };
+const listar = async (): Promise<Ventana[]> => (await aplicacion.ordenar({ orden: "ventanas" })).ventanas;
+/** Lo dice la aplicación, no la página. Una versión anterior no conoce la pregunta: se sigue como con ella cerrada. */
+const ampliada = async () => (await aplicacion.ordenar({ orden: "consulta" })).ampliada === true;
+
+export const escenario = new Escenario({
+  async encajar(ventana: string, zona: Hueco): Promise<Colocado> {
+    const r = await aplicacion.ordenar({ orden: "encajar", id: ventana, zona });
+    if (!r.error) await aplicacion.relevar(["--huesped", ventana, ...[zona.x, zona.y, zona.ancho, zona.alto].map(String)]);
+    return r;
+  },
+  soltar: () => aplicacion.relevar(["--sin-huesped"]),
+});
+/** Ventanas nuevas que ha abierto Jarvis: las únicas que cierra. */
+const abiertasPorJarvis = new Set<string>();
 
 /* ---------- Qué se puede abrir ---------- */
 type Programa = { nombre: string; id: string };
@@ -79,14 +97,14 @@ export function buscar(pedido: string, lista: Programa[]) {
 // Documentos que se ven o se escuchan. Nada que pueda ejecutarse: programas, guiones, accesos directos, páginas ni documentos con macros.
 export const DOCUMENTOS = /^\.(txt|md|log|csv|json|pdf|png|jpe?g|gif|webp|bmp|docx|xlsx|pptx|mp3|wav|flac|ogg|m4a|mp4|mkv|mov|webm)$/i;
 export class Aviso extends Error {}
-async function resolver(que: string): Promise<{ destino: string; nombre: string }> {
+async function resolver(que: string): Promise<{ destino: string; nombre: string; ruta?: string; carpeta?: boolean }> {
   if (isAbsolute(que)) {
     if (!/^[a-z]:[\\/]/i.test(que)) throw new Aviso("Solo abro carpetas y documentos de este equipo.");
     let datos;
     try { datos = statSync(que); } catch { throw new Aviso("No existe esa ruta."); }
-    if (datos.isDirectory()) return { destino: que, nombre: "explorer" };
+    if (datos.isDirectory()) return { destino: que, nombre: "explorer", ruta: que, carpeta: true };
     if (!DOCUMENTOS.test(extname(que))) throw new Aviso("Ese tipo de archivo puede ejecutar algo: ábralo con PowerShell y colóquelo después con «colocar».");
-    return { destino: que, nombre: que.split(/[\\/]/).at(-1)!.replace(/\.[^.]+$/, "") };
+    return { destino: que, nombre: que.split(/[\\/]/).at(-1)!.replace(/\.[^.]+$/, ""), ruta: que };
   }
   const hallados = buscar(que, await menuInicio());
   if (!hallados.length) throw new Aviso(`No hay ningún programa llamado «${que}» en el menú Inicio. Si sabe cómo abrirlo, use PowerShell y colóquelo después con «colocar».`);
@@ -109,7 +127,7 @@ async function situar(v: Pick<Ventana, "id" | "titulo">, lado: Lado | undefined)
   const visibles = suyas.filter(s => s.id !== v.id && abiertas.some(a => a.id === s.id && !a.minimizada));
   const elegido = lado ?? ladoLibre(visibles.map(s => s.lado));
   const nueva = { id: v.id, lado: elegido };
-  const { ventanas } = await ordenar({ orden: "colocar", ventanas: [...visibles, nueva] }) as { ventanas: Movida[] };
+  const { ventanas } = await aplicacion.ordenar({ orden: "colocar", ventanas: [...visibles, nueva] }) as { ventanas: Movida[] };
   const error = ventanas.find(m => m.id === v.id)?.error;
   ultima = v.id;
   if (error) return `«${v.titulo}» no se ha podido colocar: ${error}. Dígaselo al usuario.`;
@@ -124,6 +142,70 @@ async function elegir(id: unknown) {
   return v;
 }
 const ladoDe = (x: unknown): Lado | undefined => x === "izquierda" || x === "derecha" ? x : undefined;
+
+/* ---------- Dentro de la interfaz ampliada ---------- */
+/** Ajusta una ventana al marco central. */
+async function alMarco(v: Pick<Ventana, "id" | "titulo" | "administrador">) {
+  ultima = v.id;
+  const no = (motivo: string) => `«${v.titulo}» no se ha podido llevar al marco: ${motivo}. Dígaselo al usuario.`;
+  if (v.administrador) return no("es de un programa abierto como administrador y Windows no deja moverla");
+  const r = await escenario.ponerPrograma(v.id, v.titulo);
+  if (r.error) return no(r.error);
+  suyas = suyas.filter(s => s.id !== v.id);
+  return unir(`«${v.titulo}» está en el marco central de la interfaz.`, r.sobresale && "Su ventana no admite el tamaño del marco y sobresale de él.");
+}
+// La carpeta de trabajo y el explorador son cosa del servidor. Sin respuesta, la carpeta no es de la de trabajo.
+let mostrarCarpeta: (ruta: string) => Promise<boolean> = async () => false;
+export function alAbrirCarpeta(hacer: typeof mostrarCarpeta) { mostrarCarpeta = hacer; }
+
+/** Imágenes, audio y carpetas del proyecto, que no necesitan otro programa. Sin resultado, va al marco. */
+async function dentro({ ruta, carpeta }: { ruta?: string; carpeta?: boolean }) {
+  const destino = destinoDe(ruta, carpeta, carpeta && await mostrarCarpeta(ruta!));
+  if (destino === "marco") return;
+  if (destino === "explorador") return `El explorador de la interfaz muestra la carpeta «${basename(ruta!)}».`;
+  if (destino === "imagen") {
+    await escenario.ponerImagen(ruta!);
+    return `«${basename(ruta!)}» está en el visor del marco central.`;
+  }
+  await escenario.ponerAudio(ruta!);
+  return `«${basename(ruta!)}» está en el reproductor de la interfaz y empieza a sonar.`;
+}
+
+async function abrir(que: string, lado: Lado | undefined) {
+  const { ruta, carpeta, ...pedido } = await resolver(que), enInterfaz = await ampliada();
+  if (enInterfaz) {
+    const hecho = await dentro({ ruta, carpeta });
+    if (hecho) return hecho;
+  }
+  const r = await aplicacion.ordenar({ orden: "abrir", ...pedido });
+  if (r.error) throw new Aviso(`No se ha abierto: ${r.error}.`);
+  if (r.existente) {
+    ultima = r.existente.id;
+    if (enInterfaz && abiertasPorJarvis.has(ultima)) return unir("Ya lo había abierto.", await alMarco(r.existente));
+    return `Ya estaba abierto: «${r.existente.titulo}» ha pasado al frente. No se ha movido, porque lo abrió el usuario; si quiere, use «colocar»${enInterfaz ? " sin lado para llevarlo al marco" : ""}.`;
+  }
+  if (!r.ventana) return "Está abierto, pero todavía no ha mostrado una ventana nueva. Consulte «ventanas» si hay que colocarla.";
+  abiertasPorJarvis.add(r.ventana.id);
+  return unir("Abierto.", enInterfaz ? await alMarco(r.ventana) : await situar(r.ventana, lado));
+}
+
+async function cerrar(que: unknown, ventana: unknown) {
+  const archivo = que === "imagen" || que === "audio" ? que : ventana || que ? undefined : escenario.imagen ? "imagen" : !escenario.ventana && escenario.audio ? "audio" : undefined;
+  if (archivo) {
+    const nombre = escenario[archivo];
+    if (!nombre) throw new Aviso(archivo === "imagen" ? "No hay ninguna imagen abierta." : "No hay ningún audio abierto.");
+    escenario.quitar(archivo);
+    return `«${nombre}» está cerrado.`;
+  }
+  const id = String(ventana || escenario.ventana || ultima);
+  if (!abiertasPorJarvis.has(id)) throw new Aviso("Solo cierro lo que he abierto yo. Esa ventana no la he abierto: que la cierre el usuario.");
+  const v = await elegir(id), r = await aplicacion.ordenar({ orden: "cerrar", id });
+  if (r.error) throw new Aviso(`No se ha cerrado: ${r.error}.`);
+  if (!r.cerrada) return `He pedido a «${v.titulo}» que se cierre, pero sigue abierta: puede que pregunte si guardar algo. No la fuerzo.`;
+  abiertasPorJarvis.delete(id);
+  escenario.perdido(id);
+  return `«${v.titulo}» está cerrada.`;
+}
 
 /* ---------- Proyecto ---------- */
 // Cambiar de carpeta es cosa del servidor, que lo registra al arrancar: aquí solo se ofrece la herramienta.
@@ -141,15 +223,14 @@ const VENTANA = { type: "string", description: "Identificador que da «ventanas�
 type Herramienta = { description: string; inputSchema: object; usar: (e: any) => Promise<string> };
 const HERRAMIENTAS: Record<string, Herramienta> = {
   abrir: {
-    description: "Abre un programa del menú Inicio, una carpeta o un documento y coloca su ventana junto a la figura de Jarvis: el primero a la derecha, el siguiente a la izquierda.",
+    description: "Abre un programa del menú Inicio, una carpeta o un documento. Con la interfaz ampliada abierta aparece dentro: programas y documentos en el marco central, imágenes en su visor, audio en su reproductor y carpetas del proyecto en el explorador. Cerrada, coloca su ventana junto a la figura: el primero a la derecha, el siguiente a la izquierda.",
     inputSchema: { type: "object", required: ["que"], properties: { que: { type: "string", description: "Nombre del programa en el menú Inicio, en español, o ruta completa de la carpeta o del documento." }, lado: LADO } },
-    usar: async ({ que, lado }) => {
-      const pedido = await resolver(String(que ?? "").trim()), r = await ordenar({ orden: "abrir", ...pedido });
-      if (r.error) throw new Aviso(`No se ha abierto: ${r.error}.`);
-      if (r.existente) { ultima = r.existente.id; return `Ya estaba abierto: «${r.existente.titulo}» ha pasado al frente. No se ha movido, porque lo abrió el usuario; si quiere, use «colocar».`; }
-      if (!r.ventana) return "Está abierto, pero todavía no ha mostrado una ventana nueva. Consulte «ventanas» si hay que colocarla.";
-      return unir("Abierto.", await situar(r.ventana, ladoDe(lado)));
-    },
+    usar: async ({ que, lado }) => abrir(String(que ?? "").trim(), ladoDe(lado)),
+  },
+  cerrar: {
+    description: "Cierra algo que Jarvis ha abierto: un programa o documento (como con su botón, nunca a la fuerza), la imagen del visor o el audio. Sin datos, lo del marco central y, si no hay nada, el audio. No cierra ventanas que haya abierto el usuario.",
+    inputSchema: { type: "object", properties: { que: { type: "string", enum: ["programa", "imagen", "audio"] }, ventana: VENTANA } },
+    usar: async ({ que, ventana }) => cerrar(que, ventana),
   },
   ventanas: {
     description: "Enumera las ventanas abiertas, con su identificador, su programa, si están minimizadas y si las colocó Jarvis.",
@@ -157,20 +238,27 @@ const HERRAMIENTAS: Record<string, Herramienta> = {
     usar: async () => {
       const abiertas = await listar();
       return JSON.stringify(abiertas.map(({ id, titulo, programa, minimizada, activa, administrador }) =>
-        ({ id, titulo, programa, minimizada, activa, administrador, colocada_por_jarvis: suyas.find(s => s.id === id)?.lado ?? false })));
+        ({ id, titulo, programa, minimizada, activa, administrador, colocada_por_jarvis: escenario.ventana === id ? "marco" : suyas.find(s => s.id === id)?.lado ?? false })));
     },
   },
   colocar: {
     description: "Lleva una ventana a la izquierda o a la derecha de la figura: «ponlo a la izquierda». No mueva las que el usuario haya abierto por su cuenta, salvo que lo pida.",
     inputSchema: { type: "object", properties: { ventana: VENTANA, lado: LADO } },
-    usar: async ({ ventana, lado }) => situar(await elegir(ventana), ladoDe(lado)),
+    usar: async ({ ventana, lado }) => {
+      const v = await elegir(ventana), donde = ladoDe(lado);
+      if (await ampliada()) {
+        if (!donde) return alMarco(v);
+        if (escenario.ventana === v.id) return `«${v.titulo}» va en el marco central: con la interfaz ampliada abierta no se coloca a los lados.`;
+      }
+      return situar(v, donde);
+    },
   },
   interfaz: {
     description: "Abre la interfaz ampliada de Jarvis (conversación y ajustes, a pantalla completa) o la cierra y deja la compacta, que es solo la figura. Cerrarla no cierra Jarvis.",
     inputSchema: { type: "object", required: ["forma"], properties: { forma: { type: "string", enum: ["ampliada", "compacta"] } } },
     usar: async ({ forma }) => {
       if (forma !== "ampliada" && forma !== "compacta") throw new Aviso("La forma es «ampliada» o «compacta».");
-      await relevar(forma === "ampliada");
+      await aplicacion.relevar([forma === "ampliada" ? "--ampliar" : "--compactar"]);
       return forma === "ampliada" ? "La interfaz ampliada está abierta." : "La interfaz ampliada está cerrada: queda la figura.";
     },
   },
@@ -198,7 +286,7 @@ const HERRAMIENTAS: Record<string, Herramienta> = {
     inputSchema: { type: "object", properties: { ventana: VENTANA } },
     usar: async ({ ventana }) => {
       const v = await elegir(ventana), otras = (await listar()).filter(a => a.id !== v.id).map(a => a.id);
-      const r = await ordenar({ orden: "dejar_solo", id: v.id, otras });
+      const r = await aplicacion.ordenar({ orden: "dejar_solo", id: v.id, otras });
       if (r.error) throw new Aviso(`No se ha podido: ${r.error}.`);
       ultima = v.id;
       return unir(`Queda «${v.titulo}». Ventanas minimizadas: ${r.minimizadas}.`, ...r.siguen.map((s: { titulo: string; error: string }) => `«${s.titulo}» sigue a la vista: ${s.error}.`));

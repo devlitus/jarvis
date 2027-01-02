@@ -30,6 +30,7 @@ function colocar(li: HTMLElement) {
   const [fila, columna] = PUESTOS[puesto];
   li.style.setProperty("--fila", String(fila));
   li.style.setProperty("--columna", String(columna));
+  li.style.setProperty("--puesto", String(puesto)); // en fila, con algo en el marco central
   return puesto;
 }
 

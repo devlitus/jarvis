@@ -399,7 +399,9 @@ function abrirMenu(x: number, y: number) {
   menu.hidden = false;
   const base = app.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = menu;
   const encajar = (p: number, medida: number, tope: number) => Math.max(8, Math.min(p, tope - medida - 8));
-  menu.style.left = `${encajar(x, w, innerWidth) - base.x}px`;
+  // No entra en el marco central: la ventana de un programa lo taparía.
+  const borde = app.classList.contains("ocupado") ? $("#marco").getBoundingClientRect().left : innerWidth;
+  menu.style.left = `${encajar(x, w, borde) - base.x}px`;
   menu.style.top = `${encajar(y, h, innerHeight) - base.y}px`;
   menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
 }

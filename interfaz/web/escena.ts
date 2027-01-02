@@ -25,6 +25,7 @@ const FINAL_F = COMUN + `
 in vec2 uv; out vec4 o; uniform sampler2D tex, brillo; uniform float destello;
 uniform vec4 reposo; // centro y escala de la figura en reposo: el suelo no se mueve cuando ella baja
 uniform float suelo; // altura del suelo bajo el centro, en radios; 0, sin suelo
+uniform float espejado; // el reflejo se apaga con la figura apartada, porque no la seguiría
 float raya(float x, float ancho) { float f = fwidth(x); return (1. - smoothstep(ancho, ancho + f * 1.5, abs(fract(x - .5) - .5))) * (1. - smoothstep(.25, .6, f)); }
 float azar(vec2 p) { vec3 a = fract(p.xyx * .1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 // Trazo de un grosor dado, a «d» píxeles de su eje.
@@ -61,7 +62,7 @@ vec3 piso(vec2 q) {
   vec2 traza = circuito(g, f, clamp(.8 / z, .3, 1.5));
   float punto = nodo(g, f, clamp(3. / z, 1.2, 4.5));
   vec2 espejo = reposo.xy + vec2(q.x, -2. * suelo - q.y) * reposo.zw;
-  vec3 reflejo = texture(brillo, espejo * .5 + .5).rgb * .16 * smoothstep(2.3, 1., -q.y);
+  vec3 reflejo = texture(brillo, espejo * .5 + .5).rgb * .16 * espejado * smoothstep(2.3, 1., -q.y);
   vec3 luz = tinte(.35) * (malla * (.08 + .30 * foco + .5 * onda) + .05 * foco + .05 * onda)
     + tinte(.65) * traza.x * (.16 + .34 * foco + .4 * onda) + tinte(1.) * traza.y * .9
     + tinte(1.1) * punto * (.45 + .6 * foco + .4 * onda);
@@ -154,6 +155,9 @@ function dibujar(ahora: number) {
   gl!.useProgram(pFinal.p);
   gl!.uniform4fv(pFinal.u.reposo, [...centrar(marco.left + zonaNucleo.offsetLeft + ancho / 2, marco.top + zonaNucleo.offsetTop + alto / 2), ...escalar(Math.min(ancho, alto) / 2 * .88 * lejania)]);
   gl!.uniform1f(pFinal.u.suelo, amplia.matches ? .92 / .88 : 0); // la altura de la base en placas.ts
+  // Ante un aviso solo baja; apartada junto al marco, se va a un lado.
+  const aparte = Math.abs((zona.left + zona.right) / 2 - (marco.left + zonaNucleo.offsetLeft + ancho / 2)) / (ancho * .1);
+  gl!.uniform1f(pFinal.u.espejado, Math.max(0, 1 - aparte));
   anillo.pintar({
     centro: centrar((zona.left + zona.right) / 2, (zona.top + zona.bottom) / 2),
     escala: escalar(radio),

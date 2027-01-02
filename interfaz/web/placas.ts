@@ -171,11 +171,10 @@ function marcoAviso(w: number, h: number): Forma {
 }
 
 /** El marco de cada apartado. En los de la derecha («data-der») va reflejado: el lado que mira a la figura queda hacia ella. */
-function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco) {
-  const w = el.offsetWidth, h = el.offsetHeight;
+function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco, [w, h] = [el.offsetWidth, el.offsetHeight]) {
   if (!w || !h) return;
   const reflejado = el.hasAttribute("data-der"), R = reflejo(w, reflejado);
-  const { vertices, dibujo } = el === aviso ? marcoAviso(w, h) : el === archivos ? marcoPequeno(w, h, R) : marcoGrande(w, h, R, el.dataset.placa!);
+  const { vertices, dibujo } = el === aviso ? marcoAviso(w, h) : el === archivos ? marcoPequeno(w, h, R) : marcoGrande(w, h, R, el.dataset.placa ?? el.id);
   frente.innerHTML = dibujo;
   trasera.innerHTML = ruta(trazo(vertices) + "Z", "borde");
   ponerCantos(cantos, vertices);
@@ -187,13 +186,18 @@ function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco) {
 
 const aparte = new Map<HTMLElement, Marco>();
 /**
- * Para una placa que se abre por encima (la lista de la papelera): el marco grande, sin línea al arco ni contar en la
- * disposición. Se vuelve a llamar cuando cambia de tamaño.
+ * Para una placa que no rodea la figura (la lista de la papelera, el marco central y el reproductor): el marco grande, sin
+ * línea al arco ni contar en la disposición. Se vuelve a llamar cuando cambia de tamaño. Con «medida», la que tendrá al
+ * acabar de moverse, y el dibujo se estira con la caja mientras tanto.
  */
-export function enmarcarAparte(el: HTMLElement) {
+export function enmarcarAparte(el: HTMLElement, medida?: [number, number]) {
   let marco = aparte.get(el);
   if (!marco) aparte.set(el, marco = crearMarco(el, LADOS.explorador));
-  enmarcar(el, marco);
+  enmarcar(el, marco, medida);
+  if (medida) for (const svg of [marco.frente, marco.trasera]) {
+    svg.setAttribute("viewBox", `0 0 ${medida[0]} ${medida[1]}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+  }
 }
 
 /** Posición de reposo respecto a la interfaz, sin contar los desplazamientos con «transform». */

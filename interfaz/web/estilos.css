@@ -469,6 +469,65 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .archivos .dentro { padding-bottom: 13px; } /* por encima de la muesca de abajo */
 }
 
+/* Lo que se abre dentro (escenario.ts): el marco central y el reproductor, de frente, sin giro ni perspectiva, porque sobre
+   su hueco va la ventana de un programa. */
+.app { --transicion: .5s cubic-bezier(.2, .6, .3, 1); }
+.app .marco, .app .reproductor { position: absolute; z-index: 3; opacity: 0; visibility: hidden; transform-style: preserve-3d; transition: left var(--transicion), top var(--transicion), width var(--transicion), height var(--transicion), opacity var(--transicion), visibility .5s; }
+.app .marco.visible, .app .reproductor.visible { opacity: 1; visibility: visible; }
+.app .marco .dentro, .app .reproductor .dentro { transform-style: flat; pointer-events: auto; }
+.app .marco .dentro > *, .app .reproductor .dentro > * { transform: none; }
+.app .marco .dentro { padding: 14px 22px 22px; }
+.app .rotulo-marco { flex: none; display: flex; align-items: center; gap: 10px; height: 22px; margin: 0 0 10px; padding: 0 22px 0 8px; } /* a la derecha, libra el chaflán */
+.app .marco h2 { flex: 1; min-width: 0; margin: 0; font: 400 clamp(14px, calc(6px + .34vw), 17px)/22px var(--titular); color: var(--luz); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app button.cerrar { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--suave); line-height: 1; }
+.app button.cerrar::before { content: "✕"; font-size: 13px; }
+.app button.cerrar:hover { background: var(--velo); color: var(--texto); }
+.app button.cerrar[hidden] { display: none; }
+.app .hueco { position: relative; flex: 1; min-height: 0; background: #0c1118; overflow: hidden; }
+.app .hueco img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.app .hueco img[hidden] { display: none; }
+.app .lugar-aviso { z-index: 5; } /* por encima del marco y del reproductor */
+
+.app .reproductor .dentro { flex-direction: row; align-items: center; gap: 14px; padding: 16px 18px 14px 24px; }
+.app #tocar { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--luz); background: linear-gradient(#1d4a66, #0d2a3d); display: grid; place-items: center; }
+.app #tocar::before { content: ""; width: 0; height: 0; margin-left: 4px; border-block: 8px solid transparent; border-left: 13px solid var(--texto); }
+.app #tocar.sonando::before { width: 13px; height: 16px; margin: 0; border: 0; border-inline: 4px solid var(--texto); }
+.app .pista-audio { flex: 1; min-width: 0; }
+.app .pista-audio p { display: flex; justify-content: space-between; gap: 10px; font-size: clamp(13px, calc(6px + .28vw), 16px); white-space: nowrap; }
+.app .pista-audio b { font: 400 1.12em var(--titular); overflow: hidden; text-overflow: ellipsis; }
+.app .pista-audio span { color: var(--suave); font-variant-numeric: tabular-nums; }
+.app .onda { display: flex; align-items: center; gap: 2px; height: 34px; margin-top: 4px; cursor: pointer; }
+.app .onda i { flex: 1; min-width: 1px; background: rgba(143, 220, 255, .25); }
+.app .onda i.oido { background: var(--luz); box-shadow: 0 0 5px var(--luz); }
+
+/* Con algo en el marco, la figura se reduce y se aparta; la base la acompaña. Las líneas a los apartados se apagan, porque
+   cruzarían el marco. Las clases repetidas ganan a las reglas del aviso, que bajan la figura al centro. */
+.app .nucleo { transition: transform var(--transicion); }
+.app.ocupado.ocupado .nucleo { transform: translate(var(--fx), var(--fy)) scale(var(--fk)); }
+.app .enlaces .base { transform-origin: 0 0; transition: transform var(--transicion); }
+.app.ocupado .enlaces .base { transform: translate(var(--bx), var(--by)) scale(var(--fk)); }
+.app.ocupado.ocupado .enlaces .mitad, .app.ocupado #haz-aviso { opacity: 0; }
+/* El haz se enciende cuando la figura ya ha llegado a su sitio, y se apaga al instante. */
+.app #haz-programa { position: absolute; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.app.ocupado #haz-programa { opacity: 1; transition: opacity .5s .4s; }
+
+/* Con la figura apartada, las cápsulas del sandbox se ponen sobre ella. */
+.app .capsula { transition: left var(--transicion), top var(--transicion), transform var(--transicion); }
+.app.ocupado .capsula { left: var(--cx); top: var(--cy); transform: scale(.72); }
+.app.ocupado .capsula.izquierda { left: var(--cx2); }
+
+/* La carpeta recién abierta se resalta un instante. */
+.app #explorador { transition: filter .5s; }
+.app #explorador.resalta { filter: drop-shadow(0 0 16px rgba(143, 220, 255, .75)); }
+.app #explorador .lista, .app #explorador .migas { transition: background-color .5s; }
+.app #explorador.resalta .lista { background-color: rgba(143, 220, 255, .13); }
+.app #explorador.resalta .migas { background-color: rgba(143, 220, 255, .24); }
+
+/* Los hologramas, en una fila bajo el marco y la figura. */
+@media (min-width: 1081px) {
+  .app.ocupado .holograma { top: var(--hy); left: calc(var(--hx) + var(--puesto) * var(--hw) / 6); width: calc(var(--hw) / 6); height: var(--hh); }
+}
+
 /* Primera apertura del programa instalado */
 .preparacion { overflow: auto; place-items: center; background: radial-gradient(circle at 50% 20%, #07243a, var(--fondo) 60%); }
 .preparacion main { width: min(100%, 620px); padding: 32px 24px; }

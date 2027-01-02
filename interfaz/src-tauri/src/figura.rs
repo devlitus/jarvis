@@ -12,6 +12,9 @@
 //! también se oculta mientras la ampliada está en primer plano, porque ella muestra el mismo aviso; si está detrás de otro
 //! programa, sigue saliendo. Ante la duda, se muestra.
 //!
+//! Con un programa en el marco de la ampliada (huesped.rs), su ventana taparía el aviso de la página: el panel sale siempre,
+//! centrado sobre el hueco, y la página no ofrece allí la decisión.
+//!
 //! Las páginas no pueden dar órdenes a este programa: el panel solo comunica su altura, en el título de su ventana.
 
 use std::{
@@ -28,6 +31,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::{
     NAVEGADOR,
     escritorio::{COLUMNA, Zona, escala_texto, ocupada, pantalla},
+    huesped,
 };
 
 /// Lado del lienzo: la figura, de 311 píxeles, con su resplandor. Debajo va el texto del consumo. No debe pasar de COLUMNA, que es
@@ -61,6 +65,8 @@ struct Sitio {
     panel: i32,
     /// La ventana del panel está a la vista.
     a_la_vista: bool,
+    /// Y centrada sobre el hueco del programa.
+    sobre_hueco: bool,
 }
 #[derive(Default)]
 pub struct Estado(Mutex<Sitio>);
@@ -132,6 +138,19 @@ fn iluminar(escala: f64, figura: Zona, panel: Zona, radio: i32) -> (Zona, [i32; 
     (haz, [x - haz.x, y - haz.y, radio, panel.x - haz.x, panel.y - haz.y])
 }
 
+/// El panel, centrado sobre el hueco del programa y sin salirse de la pantalla.
+fn centrar(area: Zona, escala: f64, panel: Zona, pedido: i32, hueco: Zona) -> Zona {
+    let margen = (f64::from(MARGEN) * escala).round() as i32;
+    let alto = pedido.min(area.alto - margen * 2);
+    let dentro = |p: i32, medida: i32, inicio: i32, tope: i32| p.min(inicio + tope - medida).max(inicio);
+    Zona {
+        x: dentro(hueco.x + (hueco.ancho - panel.ancho) / 2, panel.ancho, area.x, area.ancho),
+        y: dentro(hueco.y + (hueco.alto - alto) / 2, alto, area.y, area.alto),
+        ancho: panel.ancho,
+        alto,
+    }
+}
+
 fn poner(ventana: &WebviewWindow, z: Zona) {
     let Ok(hwnd) = ventana.hwnd() else { return };
     // SAFETY: la ventana es de este programa. Se muestra sin activarla: no quita el foco a nadie.
@@ -160,6 +179,11 @@ fn colocar(app: &AppHandle) {
     if lado == "lejos" {
         medidas.panel = alejar(area, escala, medidas.figura, medidas.panel, alto);
     }
+    let principal = app.get_webview_window("principal").and_then(|v| v.hwnd().ok()).map(|h| h.0 as isize);
+    let hueco = if ampliada { principal.and_then(huesped::hueco) } else { None };
+    if let Some(hueco) = hueco {
+        medidas.panel = centrar(area, escala, medidas.panel, alto, hueco);
+    }
     // El haz se coloca primero: cada ventana queda encima de la anterior.
     if let Some(ventana) = app.get_webview_window("haz") {
         if !ampliada && alto > 0 {
@@ -178,11 +202,12 @@ fn colocar(app: &AppHandle) {
     if alto > 0 {
         let _ = panel.eval(format!("window.situar?.('{lado}', {holgura})"));
     }
-    let visible = panel_a_la_vista(alto, ampliada, delante);
+    let visible = panel_a_la_vista(alto, ampliada, delante, hueco.is_some());
     let estaba = std::mem::replace(&mut app.state::<Estado>().sitio().a_la_vista, visible);
-    // Antes de mostrarlo, «Permitir» vuelve a esperar su pausa. Oculto se repite siempre: la página puede no haber cargado a la
-    // primera, y así nunca lo habilita sin que se vea.
-    if !visible || !estaba {
+    let saltaba = std::mem::replace(&mut app.state::<Estado>().sitio().sobre_hueco, hueco.is_some());
+    // Antes de mostrarlo, o de cambiarlo de sitio, «Permitir» vuelve a esperar su pausa. Oculto se repite siempre: la página
+    // puede no haber cargado a la primera, y así nunca lo habilita sin que se vea.
+    if !visible || !estaba || saltaba != hueco.is_some() {
         let _ = panel.eval(format!("window.aLaVista?.({visible})"));
     }
     if visible {
@@ -192,9 +217,17 @@ fn colocar(app: &AppHandle) {
     }
 }
 
-/// El panel sale si pide sitio, salvo que la ampliada, que enseña lo mismo, esté abierta y en primer plano.
-fn panel_a_la_vista(alto: i32, ampliada: bool, delante: bool) -> bool {
-    alto > 0 && !(ampliada && delante)
+/// El panel sale si pide sitio, salvo que la ampliada, que enseña lo mismo, esté abierta y en primer plano. Con un programa
+/// en su marco no lo enseña, y sale siempre.
+fn panel_a_la_vista(alto: i32, ampliada: bool, delante: bool, huesped: bool) -> bool {
+    alto > 0 && (huesped || !(ampliada && delante))
+}
+
+/// Vuelve a colocar las ventanas cuando cambia el huésped.
+pub fn actualizar(app: &AppHandle) {
+    if app.try_state::<Estado>().is_some() {
+        colocar(app);
+    }
 }
 
 /// La interfaz ampliada está abierta y sin minimizar, aunque la tape otro programa.
@@ -255,8 +288,13 @@ pub fn crear(app: &AppHandle, direccion: &str) -> Result<(), Box<dyn std::error:
     spawn(move || {
         let medidas = || (pantalla(), escala_texto());
         let (mut antes, mut pantalla_antes) = (false, medidas());
+        let mut hueco_antes = None;
         loop {
             sleep(VIGILANCIA);
+            if let Some(id) = huesped::vigilar(principal) {
+                huesped::perdido(&app, &id);
+            }
+            let hueco = huesped::hueco(principal);
             let ahora @ ((area, escala), texto) = medidas();
             let ocupado = ocupada(medir(area, escala, texto, false, 0, HOLGURA).centro);
             let ampliada = abierta(principal);
@@ -269,7 +307,8 @@ pub fn crear(app: &AppHandle, direccion: &str) -> Result<(), Box<dyn std::error:
             // Dos lecturas iguales: mientras se abre o se arrastra una ventana, la figura no va y viene.
             // Al abrir o cerrar la ampliada no se espera: la figura debe reaparecer ya en su sitio. Tampoco al cambiar de ventana:
             // detrás de otro programa, el panel es lo único que enseña el aviso.
-            let cambia = ampliada != ampliada_antes || delante != delante_antes || ahora != pantalla_antes;
+            let cambia = ampliada != ampliada_antes || delante != delante_antes || ahora != pantalla_antes || hueco != hueco_antes;
+            hueco_antes = hueco;
             if (ocupado != retirada && ocupado == antes) || cambia {
                 {
                     let estado = app.state::<Estado>();
@@ -352,12 +391,24 @@ mod pruebas {
     }
 
     #[test]
-    fn el_panel_solo_se_oculta_con_la_ampliada_delante() {
-        assert!(panel_a_la_vista(300, false, false));
-        assert!(panel_a_la_vista(300, true, false)); // detrás de otro programa
-        assert!(panel_a_la_vista(300, false, true)); // minimizada o cerrada, aunque Windows aún la dé por activa
-        assert!(!panel_a_la_vista(300, true, true));
-        assert!(!panel_a_la_vista(0, false, false)); // nada que mostrar
+    fn el_panel_solo_se_oculta_con_la_ampliada_delante_y_sin_programa() {
+        assert!(panel_a_la_vista(300, false, false, false));
+        assert!(panel_a_la_vista(300, true, false, false)); // detrás de otro programa
+        assert!(panel_a_la_vista(300, false, true, false)); // minimizada o cerrada, aunque Windows aún la dé por activa
+        assert!(!panel_a_la_vista(300, true, true, false));
+        assert!(panel_a_la_vista(300, true, true, true)); // el programa del marco taparía el aviso de la página
+        assert!(!panel_a_la_vista(0, false, false, false)); // nada que mostrar
+        assert!(!panel_a_la_vista(0, true, true, true));
+    }
+
+    #[test]
+    fn con_un_programa_el_panel_se_centra_en_su_hueco() {
+        let m = medir(ULTRA, 1.0, 1.0, false, 300, MARGEN);
+        let hueco = Zona { x: 900, y: 200, ancho: 1200, alto: 800 };
+        let p = centrar(ULTRA, 1.0, m.panel, 300, hueco);
+        assert_eq!((p.x + p.ancho / 2, p.y + p.alto / 2, p.alto), (1500, 600, 300));
+        let p = centrar(ULTRA, 1.0, m.panel, 5000, Zona { x: 3300, y: 0, ancho: 100, alto: 100 });
+        assert!(p.x + p.ancho <= ULTRA.ancho && p.y >= 0 && p.y + p.alto <= ULTRA.alto);
     }
 
     #[test]

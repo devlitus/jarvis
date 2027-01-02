@@ -37,6 +37,8 @@ use windows_sys::{
     core::BOOL,
 };
 
+use crate::huesped;
+
 /// Ancho que se reserva en el centro, sin escalar: ahí caben la figura y, debajo, el panel.
 pub const COLUMNA: i32 = 440;
 /// Con menos ancho que este a cada lado, la pantalla se reparte en dos mitades y la figura se retira.
@@ -45,6 +47,7 @@ const MARGEN: i32 = 10;
 const ESPERA_VENTANA: Duration = Duration::from_secs(20);
 /// Pasado este tiempo, si el programa se ha limitado a mostrar una ventana que ya tenía, no se espera a otra nueva.
 const ESPERA_EXISTENTE: Duration = Duration::from_millis(2500);
+const ESPERA_CIERRE: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Zona {
@@ -116,8 +119,8 @@ fn hueco(area: Zona, escala: f64, lado: Lado, n: i32, total: i32) -> Zona {
 
 #[derive(Clone)]
 pub struct Ventana {
-    hwnd: HWND,
-    proceso: u32,
+    pub hwnd: HWND,
+    pub proceso: u32,
     titulo: String,
     programa: String,
     /// Lo que se ve, sin los bordes invisibles que Windows añade para poder cambiar el tamaño.
@@ -193,7 +196,7 @@ fn de_administrador(proceso: u32) -> bool {
     }
 }
 
-fn zona_visible(hwnd: HWND) -> Zona {
+pub fn zona_visible(hwnd: HWND) -> Zona {
     // SAFETY: la estructura vive durante las llamadas.
     unsafe {
         let mut r: RECT = zeroed();
@@ -240,7 +243,7 @@ fn describir(hwnd: HWND) -> Option<Ventana> {
     }
 }
 
-fn recorrer() -> Vec<HWND> {
+pub fn recorrer() -> Vec<HWND> {
     unsafe extern "system" fn anotar(hwnd: HWND, lista: LPARAM) -> BOOL {
         // SAFETY: `lista` es el vector de la función que llama, que espera a que esto termine.
         unsafe { (*(lista as *mut Vec<HWND>)).push(hwnd) };
@@ -267,7 +270,7 @@ pub fn ocupada(zona: Zona) -> bool {
     })
 }
 
-fn localizar(id: &str) -> Option<Ventana> {
+pub fn localizar(id: &str) -> Option<Ventana> {
     let (hwnd, _) = id.split_once('-')?;
     describir(hwnd.parse::<usize>().ok()? as HWND).filter(|v| v.id() == id)
 }
@@ -275,8 +278,9 @@ fn localizar(id: &str) -> Option<Ventana> {
 const ES_ADMIN: &str = "es de un programa abierto como administrador y Windows no deja moverla";
 const NO_RESPONDE: &str = "su programa no responde";
 
-/// Lleva una ventana a su sitio sin darle el foco.
-fn mover(v: &Ventana, destino: Zona) -> Result<Zona, &'static str> {
+/// Pone una ventana en una zona sin darle el foco; «orden» añade opciones, como no cambiar su altura respecto a las demás.
+/// Devuelve lo que ha quedado a la vista, que no coincide si su programa impone otro tamaño.
+fn situar(v: &Ventana, destino: Zona, orden: u32) -> Result<Zona, &'static str> {
     // SAFETY: las estructuras viven durante las llamadas y una ventana que ya no exista solo da error.
     unsafe {
         if IsHungAppWindow(v.hwnd) != 0 {
@@ -296,26 +300,105 @@ fn mover(v: &Ventana, destino: Zona) -> Result<Zona, &'static str> {
         GetWindowRect(v.hwnd, &mut marco);
         let (marco, visible) = (Zona::de(marco), zona_visible(v.hwnd));
         let (ancho, alto) = if fija { (visible.ancho, visible.alto) } else { (destino.ancho, destino.alto) };
-        let poner = |x: i32, y: i32| {
-            SetWindowPos(
-                v.hwnd, HWND_TOP,
-                x - (visible.x - marco.x), y - (visible.y - marco.y),
-                ancho + marco.ancho - visible.ancho, alto + marco.alto - visible.alto,
-                SWP_NOACTIVATE | SWP_NOOWNERZORDER | if fija { SWP_NOSIZE } else { 0 },
-            ) != 0
-        };
-        if !poner(destino.x, destino.y) {
+        let hecho = SetWindowPos(
+            v.hwnd, HWND_TOP,
+            destino.x - (visible.x - marco.x), destino.y - (visible.y - marco.y),
+            ancho + marco.ancho - visible.ancho, alto + marco.alto - visible.alto,
+            SWP_NOACTIVATE | SWP_NOOWNERZORDER | orden | if fija { SWP_NOSIZE } else { 0 },
+        ) != 0;
+        if !hecho {
             return Err(if GetLastError() == ERROR_ACCESS_DENIED { ES_ADMIN } else { "Windows no ha dejado moverla" });
-        }
-        // Si su tamaño mínimo es mayor que el hueco, se arrima al borde de la pantalla para no tapar la figura.
-        let real = zona_visible(v.hwnd);
-        let sobra = real.ancho - destino.ancho;
-        let (area, _) = pantalla();
-        if sobra != 0 && destino.x > area.x + area.ancho / 2 {
-            poner(destino.x - sobra, destino.y);
         }
         Ok(zona_visible(v.hwnd))
     }
+}
+
+/// Mueve sin cambiar el tamaño que haya quedado.
+fn desplazar(v: &Ventana, x: i32, y: i32, orden: u32) {
+    let (visible, mut marco) = (zona_visible(v.hwnd), RECT::default());
+    // SAFETY: la estructura vive durante las llamadas.
+    unsafe {
+        GetWindowRect(v.hwnd, &mut marco);
+        SetWindowPos(v.hwnd, HWND_TOP, x - (visible.x - marco.left), y - (visible.y - marco.top), 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | orden);
+    }
+}
+
+/// Lleva una ventana a su sitio junto a la figura.
+fn mover(v: &Ventana, destino: Zona) -> Result<Zona, &'static str> {
+    let real = situar(v, destino, 0)?;
+    // Si su tamaño mínimo es mayor que el hueco, se arrima al borde de la pantalla para no tapar la figura.
+    let sobra = real.ancho - destino.ancho;
+    let (area, _) = pantalla();
+    if sobra != 0 && destino.x > area.x + area.ancho / 2 {
+        desplazar(v, destino.x - sobra, destino.y, 0);
+    }
+    Ok(zona_visible(v.hwnd))
+}
+
+/// Dónde queda una ventana que no ocupa justo el hueco: centrada en él, sin que su barra de título salga de la pantalla.
+/// También dice si sobresale.
+pub fn centrada(real: Zona, hueco: Zona, area: Zona) -> (Zona, bool) {
+    let dentro = |p: i32, medida: i32, inicio: i32, tope: i32| p.min(inicio + tope - medida).max(inicio);
+    let x = dentro(hueco.x + (hueco.ancho - real.ancho) / 2, real.ancho, area.x, area.ancho);
+    let y = dentro(hueco.y + (hueco.alto - real.alto) / 2, real.alto, area.y, area.alto);
+    (Zona { x, y, ..real }, real.ancho > hueco.ancho || real.alto > hueco.alto)
+}
+
+/// Ajusta una ventana al marco de la interfaz ampliada, en píxeles de la pantalla. Devuelve si sobresale de él.
+pub fn encajar(v: &Ventana, hueco: Zona, orden: u32) -> Result<bool, &'static str> {
+    let real = situar(v, hueco, orden)?;
+    if real == hueco {
+        return Ok(false);
+    }
+    let (destino, sobresale) = centrada(real, hueco, pantalla().0);
+    desplazar(v, destino.x, destino.y, orden);
+    Ok(sobresale)
+}
+
+/// La orden «encajar»: el hueco llega respecto a la interfaz ampliada.
+fn encajar_orden(orden: &Value) -> Value {
+    let Some(principal) = huesped::principal_abierta() else { return json!({ "error": "la interfaz ampliada está cerrada", "oculta": true }) };
+    let Some(v) = orden["id"].as_str().and_then(localizar) else { return json!({ "error": "esa ventana ya no está abierta" }) };
+    let mut jarvis = 0;
+    // SAFETY: solo una consulta.
+    unsafe { GetWindowThreadProcessId(principal, &mut jarvis) };
+    if v.proceso == jarvis {
+        return json!({ "error": "es una ventana de Jarvis" });
+    }
+    let n = |c: &str| orden["zona"][c].as_i64().and_then(|n| i32::try_from(n).ok());
+    let (Some(x), Some(y), Some(ancho), Some(alto)) = (n("x"), n("y"), n("ancho"), n("alto")) else { return json!({ "error": "hueco no válido" }) };
+    let hueco = huesped::en_pantalla(principal, Zona { x, y, ancho, alto });
+    let mut resultado = encajar(&v, hueco, 0);
+    // Algunos programas recuperan su posición anterior al acabar de abrirse.
+    sleep(Duration::from_millis(400));
+    if resultado.is_ok() && zona_visible(v.hwnd) != hueco {
+        resultado = encajar(&v, hueco, 0);
+    }
+    match resultado {
+        Ok(sobresale) => json!({ "sobresale": sobresale }),
+        Err(e) => json!({ "error": e }),
+    }
+}
+
+/// Pide a una ventana que se cierre, como con su botón: si tiene algo sin guardar, su programa pregunta. Nunca a la fuerza.
+fn cerrar(orden: &Value) -> Value {
+    let Some(v) = orden["id"].as_str().and_then(localizar) else { return json!({ "error": "esa ventana ya no está abierta" }) };
+    if de_administrador(v.proceso) {
+        return json!({ "error": "es de un programa abierto como administrador y Windows no deja cerrarla" });
+    }
+    // SAFETY: solo se envía un mensaje; una ventana que ya no exista da error.
+    if unsafe { PostMessageW(v.hwnd, WM_CLOSE, 0, 0) } == 0 {
+        return json!({ "error": "Windows no ha dejado cerrarla" });
+    }
+    let inicio = Instant::now();
+    while inicio.elapsed() < ESPERA_CIERRE {
+        sleep(Duration::from_millis(100));
+        // SAFETY: solo una consulta.
+        if unsafe { IsWindowVisible(v.hwnd) } == 0 {
+            return json!({ "cerrada": true });
+        }
+    }
+    json!({ "cerrada": false })
 }
 
 fn colocar(orden: &Value) -> Value {
@@ -443,6 +526,10 @@ pub fn atender() {
         Some("abrir") => abrir(&orden),
         Some("colocar") => colocar(&orden),
         Some("dejar_solo") => dejar_solo(&orden),
+        // Solo responde que sí una ventana principal de esta versión, que sabe tener un huésped.
+        Some("consulta") => json!({ "ampliada": huesped::principal_abierta().is_some() }),
+        Some("encajar") => encajar_orden(&orden),
+        Some("cerrar") => cerrar(&orden),
         _ => json!({ "error": "orden desconocida" }),
     };
     let _ = writeln!(std::io::stdout(), "{resultado}");
@@ -468,6 +555,17 @@ mod pruebas {
         let (a, b) = (hueco(ULTRA, 1.0, Lado::Derecha, 0, 2), hueco(ULTRA, 1.0, Lado::Derecha, 1, 2));
         assert_eq!((a.x, a.alto), (b.x, b.alto));
         assert!(!a.toca(&b) && b.y + b.alto <= ULTRA.alto);
+    }
+
+    #[test]
+    fn en_el_marco_lo_que_no_cabe_se_centra_y_avisa() {
+        let hueco = Zona { x: 900, y: 200, ancho: 1000, alto: 700 };
+        // Fija y menor: centrada, sin sobresalir.
+        assert_eq!(centrada(Zona { x: 0, y: 0, ancho: 400, alto: 300 }, hueco, ULTRA), (Zona { x: 1200, y: 400, ancho: 400, alto: 300 }, false));
+        // Con un mínimo mayor que el hueco: centrada, y sobresale por los dos lados.
+        assert_eq!(centrada(Zona { x: 0, y: 0, ancho: 1200, alto: 800 }, hueco, ULTRA), (Zona { x: 800, y: 150, ancho: 1200, alto: 800 }, true));
+        // Más alta que la pantalla: la barra de título se queda dentro.
+        assert_eq!(centrada(Zona { x: 0, y: 0, ancho: 1000, alto: 1600 }, hueco, ULTRA).0.y, 0);
     }
 
     #[test]

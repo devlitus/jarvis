@@ -73,6 +73,26 @@
     </div></section>
   </div>
 
+  <!-- Lo que se abre dentro (escenario.ts): el marco central y el reproductor, de frente y sin nada encima del hueco, porque
+       ahí va la ventana de un programa. -->
+  <canvas id="haz-programa" aria-hidden="true"></canvas>
+  <section class="pieza marco" id="marco" aria-labelledby="marco-nombre"><div class="dentro">
+    <div class="rotulo-marco">
+      <h2 id="marco-nombre"></h2>
+      <button type="button" class="cerrar" id="cerrar-imagen" aria-label="Cerrar la imagen" title="Cerrar" hidden></button>
+    </div>
+    <div class="hueco" id="hueco"><img id="visor" alt="" hidden></div>
+  </div></section>
+  <section class="pieza reproductor" id="reproductor" aria-label="Reproductor de audio"><div class="dentro">
+    <button type="button" id="tocar" aria-label="Reproducir"></button>
+    <div class="pista-audio">
+      <p><b id="pista-nombre"></b><span id="tiempo">0:00 / 0:00</span></p>
+      <div class="onda" id="onda" aria-hidden="true"></div>
+    </div>
+    <button type="button" class="cerrar" id="cerrar-audio" aria-label="Cerrar el audio" title="Cerrar"></button>
+    <audio id="sonido" preload="auto"></audio>
+  </div></section>
+
   <!-- Lo mismo que muestra el panel del escritorio, proyectado desde la figura. -->
   <div class="lugar-aviso" id="lugar-aviso">
     <section class="pieza" id="aviso" data-placa="aviso" aria-labelledby="aviso-titulo"><div class="dentro">

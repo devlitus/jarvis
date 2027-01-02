@@ -702,14 +702,17 @@ async function recuperar(id: string) {
 /** A la derecha del explorador y por encima de la papelera, sin salirse de la ventana. */
 function situarPlaca() {
   if (placa.hidden) return;
-  const base = app.getBoundingClientRect();
-  const izquierda = explorador.getBoundingClientRect().right - base.x + 14;
+  const base = app.getBoundingClientRect(), caja = explorador.getBoundingClientRect();
+  // Con algo en el marco central va sobre el explorador: la ventana de un programa la taparía.
+  const tapado = app.classList.contains("ocupado");
+  const izquierda = tapado ? caja.x - base.x + 8 : caja.right - base.x + 14;
   const pie = suelo - alto - 14, techo = franja.offsetTop + franja.offsetHeight + 12;
   placa.style.left = `${izquierda}px`;
   placa.style.bottom = `${app.clientHeight - pie}px`;
   placa.style.maxHeight = `${pie - techo}px`;
-  placa.style.width = `${Math.min(Math.max(340, app.clientWidth * .24), 620, app.clientWidth - izquierda - 16)}px`;
+  placa.style.width = `${tapado ? caja.width - 16 : Math.min(Math.max(340, app.clientWidth * .24), 620, app.clientWidth - izquierda - 16)}px`;
 }
+export { situarPlaca as recolocarPapelera };
 function abrir() {
   if (aviso.classList.contains("visible")) return; // no se tapa un aviso
   placa.hidden = false;

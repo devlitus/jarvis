@@ -3,6 +3,7 @@ import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animarCapsulas, mostrarSandbox } from "./capsula.ts";
 import { animar, escena } from "./escena.ts";
+import { alCambiarEscenario, animarEscenario, hayPrograma, pausarAudio, ponerEscenario, resaltarExplorador, sinHuesped } from "./escenario.ts";
 import { mostrarExplorador, refrescar as refrescarExplorador, seguir as seguirExplorador } from "./explorador.ts";
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
@@ -69,7 +70,8 @@ function publicar() {
   queueMicrotask(() => {
     publicado = false;
     const actual = ficha();
-    pintarAviso(actual);
+    // Con un programa en el marco, su ventana taparía el aviso: lo enseña, y lo decide, solo el panel del escritorio.
+    pintarAviso(hayPrograma() ? undefined : actual);
     decir({ tipo: "vista", vista: { estado: escena.estado, uso, agentes: escena.agentes, ficha: actual } });
   });
 }
@@ -277,6 +279,7 @@ eventos.onmessage = m => {
     mostrarAjustes(e.ajustes);
     mostrarCarpeta(e.carpeta);
     permisos.splice(0, Infinity, ...e.permisos);
+    ponerEscenario(e.escenario ?? {});
     if (permisos.length) { esperando = true; mostrarPermiso(); }
     else if (escena.estado === "permiso") poner("reposo");
     publicar();
@@ -285,7 +288,8 @@ eventos.onmessage = m => {
   if (e.tipo === "uso") { uso = e.uso; pintarPiezas(); publicar(); }
   if (e.tipo === "agentes") { escena.agentes = e.numero; mostrarAgentes(e.lista ?? []); publicar(); }
   if (e.tipo === "sandbox") mostrarSandbox(e.usos);
-  if (e.tipo === "explorador") seguirExplorador(e);
+  if (e.tipo === "explorador") { seguirExplorador(e); if (e.resalta) resaltarExplorador(); }
+  if (e.tipo === "escenario") ponerEscenario(e);
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }
@@ -431,6 +435,7 @@ async function escuchar(automatica = false, global = false) {
       return;
     }
     avisarFuera("");
+    pausarAudio(); // el micrófono lo recogería
     // También calla a las demás sesiones: la voz es una sola y se harían esperar.
     if (!consultado) callar(true);
     else if (!automatica) callarVoz();
@@ -552,7 +557,8 @@ function cancelar() {
 }
 // Las llama la aplicación de escritorio (src-tauri/src/main.rs).
 Object.assign(window, {
-  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); animarCapsulas(si); animarPapelera(si); if (si) refrescarExplorador(); },
+  sinHuesped,
+  mostrada(si: boolean) { animar(si); animarEscenario(si); animarPlacas(si); animarHologramas(si); animarCapsulas(si); animarPapelera(si); if (si) refrescarExplorador(); },
   tecla(cambio: "pulsada" | "soltada" | "combinada") {
     if (cambio === "pulsada") escuchar(false, true);
     else if (cambio === "soltada") soltar();
@@ -594,7 +600,8 @@ $("carpetas").onchange = async () => {
 };
 
 addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (permisos.length) decidir(false); else callar(); return; }
+  // Con un programa en el marco, aquí no se decide sobre nada pendiente: eso es del panel o de la voz.
+  if (e.key === "Escape") { if (!permisos.length) callar(); else if (hayPrograma()) callarVoz(); else decidir(false); return; }
   const destino = e.target as HTMLElement;
   // En el explorador tampoco los botones se activan con el espaciador: ahí también sirve para hablar.
   if (e.code !== "Space" || destino.closest("input, select") || destino.closest("button") && !destino.closest("#explorador, .menu-explorador")) return;
@@ -606,12 +613,14 @@ addEventListener("keyup", e => {
 });
 addEventListener("blur", () => { if (!grabacion?.global) soltar(); });
 $("texto").oninput = () => { if (porRevisar) publicar(); };
+alCambiarEscenario(publicar);
 // Tras un clic, los controles sueltan el foco para que el espaciador vuelva a servir para hablar.
 addEventListener("click", e => { if (e.detail) (e.target as HTMLElement).closest<HTMLElement>("button, .interruptor input")?.blur(); });
 $("escribir").onsubmit = async e => {
   e.preventDefault();
   const texto = $<HTMLInputElement>("texto").value.trim();
   if (grabacion || (!texto && (permisos.length || !hayArchivos()))) return;
+  if (permisos.length && hayPrograma()) return anotar("aviso", "Decida en el panel que está sobre el programa.");
   $<HTMLInputElement>("texto").value = porRevisar = "";
   if (permisos.length) return void contestarPermiso(texto);
   pendientes.push({ texto }); // detrás de lo que se esté transcribiendo

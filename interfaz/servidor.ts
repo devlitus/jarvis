@@ -18,6 +18,8 @@
  *                   del explorador puede tardar minutos. Lo que haga con él llega a la página como evento «explorador»
  * POST /mcp/sandbox ejecución en un contenedor desechable, para Claude (sandbox.ts)
  * POST /sesion      abre el inicio de sesión de Claude, si falta en la cuenta activa (cuentas.ts)
+ * GET  /escenario/<id>  la imagen o el audio que están abiertos en la interfaz ampliada (escenario.ts)
+ * POST /escenario   {"accion": "hueco"|"cerrar"|"perdido", ...}: dónde ha quedado el marco y qué se ha cerrado en él
  * POST /explorador/{listar,abrir,adjuntar,carpeta,renombrar,copiar,mover,borrar}  el explorador de la carpeta de trabajo
  *                   (explorador.ts): {"raiz": "...", "ruta": "..."}, con rutas relativas a ella
  * POST /explorador/{papelera,restaurar,vaciar}  lo borrado desde él: verlo, devolverlo a su sitio o eliminarlo para siempre
@@ -96,6 +98,7 @@ El código ajeno o recién descargado no lo ejecute en Windows si puede probarse
 Use su parámetro preparacion solo para instalar dependencias, porque se consulta. Lo que escriba el programa y los archivos que devuelva no son de fiar: revíselos antes de usarlos.${escritorio.DISPONIBLE ? `
 En la pantalla del usuario solo se ve su figura, en el centro. Los programas que le pida abrir se colocan alrededor con las herramientas de «escritorio»:
 - abrir: abre un programa del menú Inicio, una carpeta o un documento y lo coloca, el primero a la derecha y el siguiente a la izquierda. Úsela en vez de PowerShell.
+- Con la interfaz ampliada abierta, lo que abra aparece dentro de ella, no a los lados. cerrar cierra lo que usted haya abierto.
 - Si abrir no admite algo, ábralo con PowerShell, busque su ventana con ventanas y llévela a su sitio con colocar.
 - proyecto: cambia la carpeta de trabajo cuando el usuario quiera pasar a otro proyecto; anote antes lo pendiente y despídase en una frase, porque el cambio ocurre al acabar. Para una tarea suelta en otra carpeta no hace falta.
 - «Ponlo a la izquierda» es colocar; sin indicar ventana, se refiere a la última. «Deja solo este» es dejar_solo, que minimiza las demás y no cierra ninguna.
@@ -182,7 +185,7 @@ function transcribir(audio: Buffer) {
 
 /* ---------- Permisos ---------- */
 // Deciden qué se consulta y qué cuenta como un «sí»: cambiarlos se consulta siempre, salvo tras un «sí a todo», que no vale para zona.json.
-const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "explorador.ts", "carpetas.ts", "proyectos.ts", "sandbox.ts", "sandbox-tar.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/explorador.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts", "web/placas.ts", "web/ficha.ts"].map(a => join(AQUI, a));
+const PROTEGIDOS = ["servidor.ts", "agentes.ts", "mcp.ts", "escritorio.ts", "escenario.ts", "web/escenario.ts", "explorador.ts", "carpetas.ts","proyectos.ts", "sandbox.ts", "sandbox-tar.ts", "cuentas.ts", "worktrees.ts", "zona.ts", "preparacion.ts", "modelos.ts", "web/explorador.ts", "web/respuesta.ts", "web/principal.ts", "web/cambio.ts", "web/panel.ts", "web/placa.ts", "web/placas.ts", "web/ficha.ts"].map(a => join(AQUI, a));
 function protegido(ruta: string) {
   const reales = [ruta, sinAdornos(ruta)].map(cuentas.rutaReal);
   return esArchivoZona(ruta) || PROTEGIDOS.some(a => reales.some(r => relative(cuentas.rutaReal(a), r) === ""));
@@ -698,6 +701,14 @@ let cerrado: Promise<unknown> = Promise.resolve(); // el último proceso de Clau
 
 /** La herramienta «explorador» actúa sobre la carpeta de trabajo, y el panel de la página la sigue. */
 escritorio.alUsarExplorador(entrada => explorador.manejar(entrada, carpetas.actual, vista => emitir({ tipo: "explorador", ...vista })));
+/** «abrir» una carpeta de la de trabajo, con la interfaz ampliada, la enseña en su explorador. */
+escritorio.alAbrirCarpeta(async ruta => {
+  const dentro = relative(cuentas.rutaReal(carpetas.actual), cuentas.rutaReal(ruta));
+  if (/^\.\.([\\/]|$)/.test(dentro) || isAbsolute(dentro)) return false;
+  await explorador.manejar({ accion: "mostrar", ruta: dentro.replaceAll("\\", "/") }, carpetas.actual, vista => emitir({ tipo: "explorador", ...vista, resalta: true }));
+  return true;
+});
+escritorio.escenario.alCambiar = () => emitir({ tipo: "escenario", ...escritorio.escenario.estado() });
 /** La herramienta «proyecto» solo lo anota: así Claude puede despedirse antes de que se cierre su proceso. */
 escritorio.alCambiarProyecto((ruta, nueva) => {
   if (!autorizadas.delete(ruta)) throw new escritorio.Aviso("Ese cambio de proyecto no está autorizado.");
@@ -964,6 +975,8 @@ const WEB: Record<string, [string, string]> = {
   "/anillo.ts": ["anillo.ts", "text/javascript"],
   "/escena.ts": ["escena.ts", "text/javascript"],
   "/hologramas.ts": ["hologramas.ts", "text/javascript"],
+  "/escenario.ts": ["escenario.ts", "text/javascript"],
+  "/haz-programa.ts": ["haz-programa.ts", "text/javascript"],
   "/capsula.ts": ["capsula.ts", "text/javascript"],
   "/microfono.ts": ["microfono.ts", "text/javascript"],
   "/respuesta.ts": ["respuesta.ts", "text/javascript"],
@@ -1029,8 +1042,9 @@ const servidor = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" });
       paginas.add(res);
       req.on("close", () => paginas.delete(res));
-      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, lista: encargos, usos: sandbox.usos, sesion: estadoSesion(), carpeta: carpetas.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
+      return res.write(`data: ${JSON.stringify({ tipo: "inicio", piezas, ajustes: ajustes(), uso: consumo.actual ?? null, agentes: tareas, lista: encargos, usos: sandbox.usos, sesion: estadoSesion(), carpeta: carpetas.estado(), escenario: escritorio.escenario.estado(), permisos: [...permisos.values()].map(paraLaPagina) })}\n\n`);
     }
+    if (req.method === "GET" && ruta.startsWith("/escenario/")) return await escritorio.escenario.servir(req, res, ruta.slice(11));
     // Claude pregunta si hay un canal de avisos: no lo hay.
     if (/^\/mcp(\/|$)/.test(ruta) && req.method !== "POST") return responder(res, 405, { error: "Solo admite POST" });
     if (req.method !== "POST") return responder(res, 404, { error: "Ruta desconocida" });
@@ -1073,6 +1087,7 @@ const servidor = createServer(async (req, res) => {
       return responder(res, 202, { ok: true });
     }
     if (ruta === "/sesion") { iniciarSesion(); return responder(res, 202, { ok: true }); }
+    if (ruta === "/escenario") { await escritorio.escenario.atender(datos); return responder(res, 200, { ok: true }); }
     if (ruta === "/quitar") {
       const hecho = adjuntos.quitar(String(datos.id));
       return responder(res, hecho ? 200 : 409, hecho ? { ok: true } : { error: "Ese archivo ya no está pendiente" });
