@@ -6,7 +6,7 @@ import { traer } from "./archivos.ts";
 import { actualizarPapelera, conectar, echar, retenerPapelera } from "./papelera.ts";
 
 type Elemento = { nombre: string; carpeta: boolean; enlace: boolean; fuera: boolean; tamano: number | null; fecha: number | null };
-type Accion = "abrir" | "charla" | "copiar" | "mover" | "renombrar" | "borrar" | "nueva" | "pegar";
+type Accion = "abrir" | "charla" | "copiar" | "mover" | "renombrar" | "borrar" | "nueva" | "archivo" | "pegar";
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const app = $(".app"), panel = $("#explorador"), titulo = $("#titulo-explorador"), migas = $("#explorador .migas");
@@ -30,8 +30,10 @@ const ICONOS = {
   renombrar: svg("M4 20l4-1 11-11-3-3L5 16ZM14 7l3 3"),
   borrar: svg("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"),
   nueva: svg("M3 6h6l2 2.5h10V19H3ZM12 11v6M9 14h6"),
+  archivo: svg("M6 3h8l4 4v14H6ZM14 3v4h4M12 11v6M9 14h6"),
 };
-const ACCIONES: [Exclude<Accion, "pegar">, string][] = [["abrir", "Abrir"], ["charla", "Pasar a la conversación"], ["copiar", "Copiar"], ["mover", "Mover"], ["renombrar", "Renombrar"], ["borrar", "Borrar (a la papelera)"], ["nueva", "Carpeta nueva"]];
+const ACCIONES: [Exclude<Accion, "pegar">, string][] = [["abrir", "Abrir"], ["charla", "Pasar a la conversación"], ["copiar", "Copiar"], ["mover", "Mover"], ["renombrar", "Renombrar"], ["borrar", "Borrar (a la papelera)"], ["nueva", "Carpeta nueva"], ["archivo", "Archivo nuevo"]];
+const CREAR = ACCIONES.slice(-2); // lo que se puede hacer sin nada seleccionado
 
 const nodo = <K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase = "", texto = "") => Object.assign(document.createElement(etiqueta), { className: clase, textContent: texto });
 const icono = (cual: keyof typeof ICONOS) => { const i = nodo("i", "icono"); i.innerHTML = ICONOS[cual]; return i; }; // solo dibujos fijos
@@ -173,7 +175,7 @@ function marcar() {
 function puede(accion: Accion) {
   const s = seleccion();
   if (ocupado || !raiz) return false;
-  if (accion === "nueva") return true;
+  if (accion === "nueva" || accion === "archivo") return true;
   if (accion === "pegar") return Boolean(pendiente);
   if (accion === "abrir" || accion === "renombrar") return s.length === 1;
   if (accion === "charla") return s.some(e => !e.carpeta && !e.fuera);
@@ -209,7 +211,8 @@ function hacer(accion: Accion) {
   else if (accion === "copiar" || accion === "mover") { pendiente = { accion, rutas }; marcar(); }
   else if (accion === "pegar") pegar();
   else if (accion === "renombrar") renombrar(s[0].nombre);
-  else if (accion === "nueva") nueva();
+  else if (accion === "nueva") crear("carpeta", "Carpeta nueva");
+  else if (accion === "archivo") crear("archivo", "Archivo nuevo", ".txt");
   else preguntar(`¿Enviar ${s.length === 1 ? `«${s[0].nombre}»` : cuantos(s.length)} a la papelera?`, "Borrar", () => borrar(s, rutas));
 }
 /** Lo que el servidor confirma que se ha borrado vuela de su fila a la papelera (papelera.ts). */
@@ -303,15 +306,15 @@ function renombrar(nombre: string) {
     marcar();
   }, () => { pintarLista(); refrescar(); });
 }
-function nueva() {
+function crear(accion: "carpeta" | "archivo", propuesto: string, extension = "") {
   filtro.value = "";
   pintarLista();
-  const li = fila({ nombre: "Carpeta nueva", carpeta: true, enlace: false, fuera: false, tamano: null, fecha: null }, -1);
+  const li = fila({ nombre: propuesto + extension, carpeta: accion === "carpeta", enlace: false, fuera: false, tamano: null, fecha: null }, -1);
   delete li.dataset.nombre;
   filas.prepend(li);
   filas.scrollTop = 0;
-  editar(li, "Carpeta nueva", 13, "", async nombre => { // aquí, aceptar el nombre propuesto también crea
-    const r = await ejecutar("carpeta", { ruta, nombre }, "Creando…");
+  editar(li, propuesto + extension, propuesto.length, "", async nombre => { // aquí, aceptar el nombre propuesto también crea
+    const r = await ejecutar(accion,{ ruta, nombre }, "Creando…");
     if (r.error) return pintarLista();
     elegidos.clear();
     elegidos.add(cursor = ancla = nombre);
@@ -346,7 +349,7 @@ menu.hidden = true;
 app.append(menu); // fuera del panel: girado, no se podría asegurar que cabe en la pantalla
 function abrirMenu(x: number, y: number) {
   cerrarTodo();
-  const acciones: [Accion, string][] = seleccion().length ? ACCIONES : [["nueva", "Carpeta nueva"]];
+  const acciones: [Accion, string][] = seleccion().length ? ACCIONES : CREAR;
   menu.replaceChildren(...[...acciones, ...pendiente ? [["pegar", "Pegar aquí"] as [Accion, string]] : []].map(([accion, nombre]) => {
     const b = boton("", accion === "nueva" ? "aparte" : "", () => hacer(accion));
     b.role = "menuitem";

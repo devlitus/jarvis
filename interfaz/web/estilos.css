@@ -426,6 +426,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 
   /* El contenido, por dentro de los escalones, la trama y las muescas de cada marco */
   .app .chat .dentro { padding: calc(12px + 1em) max(20px, 1.3em) calc(10px + .7em) max(16px, 1.1em); }
+  .app .chat h2 { margin-left: .9em; } /* libra el chaflán de la esquina */
   .app .explorador .dentro { padding: calc(12px + 1em) max(16px, 1.1em) calc(10px + .7em) max(20px, 1.3em); }
   .app .placa-papelera .dentro { padding: calc(12px + 1em) max(20px, 1.3em) calc(10px + .9em); }
   /* Aquí, toda la placa recibe los clics: uno en un hueco no cuenta como de fuera. */

@@ -42,6 +42,7 @@ describe("contención", () => {
     await assert.rejects(x.borrar(r, ["fuera/secreto.txt"]), /fuera de la carpeta/);
     await assert.rejects(x.renombrar(r, "fuera/secreto.txt", "otro.txt"), /fuera de la carpeta/);
     await assert.rejects(x.crearCarpeta(r, "fuera", "nueva"), /fuera de la carpeta/);
+    await assert.rejects(x.crearArchivo(r, "fuera", "nuevo.txt"), /fuera de la carpeta/);
     await assert.rejects(x.copiar(r, ["a.txt"], "fuera"), /fuera de la carpeta/);
     await assert.rejects(x.mover(r, ["a.txt"], "fuera"), /fuera de la carpeta/);
     await assert.rejects(x.abrir(r, "fuera/secreto.txt", true, async () => assert.fail("no debía abrirse")), /fuera de la carpeta/);
@@ -72,6 +73,15 @@ describe("nunca sobrescribe", () => {
     assert.match((await x.mover(r, ["a.txt"], "sub")).errores[0], /Ya existe/);
     assert.match((await x.copiar(r, ["a.txt"], "sub")).errores[0], /Ya existe/);
     assert.deepEqual([leer(r, "a.txt"), leer(r, "b.txt"), leer(r, "sub/a.txt")], ["a", "b", "otro"]);
+  });
+  test("crear un archivo: vacío, con nombre válido y nunca sobre otro", async () => {
+    const r = raiz({ "a.txt": "a", "sub/b.txt": "b" });
+    await x.atender("archivo", { raiz: r, ruta: "sub", nombre: "notas.md" }, r, new Adjuntos(join(BASE, "adjuntos")));
+    assert.equal(leer(r, "sub/notas.md"), "");
+    for (const nombre of ["A.TXT", "sub"]) await assert.rejects(x.crearArchivo(r, "", nombre), /Ya existe/);
+    for (const nombre of ["", "../x.txt", "sub/x.txt", "nul.txt", "a.txt:flujo"]) await assert.rejects(x.crearArchivo(r, "", nombre), /no es válido/);
+    assert.equal(leer(r, "a.txt"), "a");
+    assert.deepEqual(readdirSync(r).sort(), ["a.txt", "sub"]);
   });
   test("cambiar solo las mayúsculas sí se puede", async () => {
     const r = raiz({ "informe.txt": "i" });

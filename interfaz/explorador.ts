@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, sep } from "node:path";
 import { MAXIMO_BYTES, Rechazo, type Adjuntos } from "./adjuntos.ts";
 import * as papelera from "./papelera.ts";
@@ -88,12 +88,19 @@ export async function listar(raiz: string, relativa: unknown) {
   return { ruta: partesDe(relativa).join("/"), elementos, total: entradas.length };
 }
 
-/* ---------- Carpeta nueva, renombrar, copiar y mover ---------- */
-export async function crearCarpeta(raiz: string, relativa: unknown, nombre: string) {
+/* ---------- Carpeta y archivo nuevos, renombrar, copiar y mover ---------- */
+async function rutaNueva(raiz: string, relativa: unknown, nombre: string) {
   if (!nombreValido(nombre)) throw new Rechazo("Ese nombre no es válido en Windows");
   const ruta = join(await carpetaReal(raiz, relativa), nombre);
   if (await existe(ruta)) throw yaExiste(nombre);
-  await mkdir(ruta);
+  return ruta;
+}
+export async function crearCarpeta(raiz: string, relativa: unknown, nombre: string) {
+  await mkdir(await rutaNueva(raiz, relativa, nombre));
+}
+/** Vacío. «wx» falla si ha aparecido otro con ese nombre mientras tanto. */
+export async function crearArchivo(raiz: string, relativa: unknown, nombre: string) {
+  await writeFile(await rutaNueva(raiz, relativa, nombre), "", { flag: "wx" });
 }
 export async function renombrar(raiz: string, relativa: unknown, nombre: string) {
   const origen = await elemento(raiz, relativa);
@@ -374,6 +381,7 @@ export async function atender(accion: string, datos: any, actual: string, adjunt
     if (accion === "abrir") return await abrir(actual, datos.ruta, datos.confirmado === true);
     if (accion === "adjuntar") return await adjuntar(actual, datos.ruta, adjuntos);
     if (accion === "carpeta") return await crearCarpeta(actual, datos.ruta, String(datos.nombre)) ?? {};
+    if (accion === "archivo") return await crearArchivo(actual, datos.ruta, String(datos.nombre)) ?? {};
     if (accion === "renombrar") return await renombrar(actual, datos.ruta, String(datos.nombre)) ?? {};
     if (accion === "copiar") return await copiar(actual, datos.rutas, datos.destino);
     if (accion === "mover") return await mover(actual, datos.rutas, datos.destino);
