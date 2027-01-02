@@ -1,6 +1,6 @@
 /**
  * Los marcos de la interfaz ampliada: cada apartado, y el aviso, es una placa con grosor (cara trasera, cantos y marco
- * delantero de trazo grueso). Los giros y las distancias están en estilos.css.
+ * delantero, con un estilo distinto en Conversación, en Archivos y en el aviso). Los giros y las distancias están en estilos.css.
  *
  * Alrededor de la figura hay una base de anillos de luz en perspectiva y un arco graduado en dos planos, unido por una línea
  * fina con nodos al borde proyectado de cada apartado. Con el aviso a la vista, la figura baja hasta la base y un lienzo dibuja
@@ -48,9 +48,11 @@ const enlaces = crearSvg("enlaces");
 app.prepend(comunes, enlaces);
 
 type Marco = { frente: SVGSVGElement; trasera: SVGSVGElement; cantos: HTMLElement[]; ancla: HTMLElement };
+const LADOS: Record<string, number> = { chat: 15, archivos: 16, aviso: 8 };
 const marcos = new Map<HTMLElement, Marco>(piezas.map(el => {
   const trasera = crearSvg("forma trasera"), frente = crearSvg("forma");
-  const cantos = Array.from({ length: el === aviso ? 8 : 6 }, () => Object.assign(document.createElement("b"), { className: "canto", ariaHidden: "true" }));
+  // tantos cantos como lados tiene su contorno
+  const cantos = Array.from({ length: LADOS[el.dataset.placa!] }, () =>Object.assign(document.createElement("b"), { className: "canto", ariaHidden: "true" }));
   // Punto del borde al que llega la línea del arco: al ser un elemento, su posición proyectada la da el navegador.
   const ancla = Object.assign(document.createElement("i"), { className: "ancla", ariaHidden: "true" });
   el.prepend(trasera, ...cantos, frente, ancla);
@@ -70,45 +72,115 @@ function ponerCantos(cantos: HTMLElement[], v: Punto[]) {
   });
 }
 
-/** El marco de un apartado. En los de la derecha («data-der») va reflejado: el lado que mira a la figura queda hacia ella. */
+/** Lo que traza un estilo de marco: el contorno, que comparten el frente, la cara trasera y los cantos, y el dibujo del frente. */
+type Forma = { vertices: Punto[]; dibujo: string };
+const fondo = (contorno: string, id = "vidrio") => `<path class="fondo" fill="url(#${id})" d="${contorno}"/>`;
+const circulo = ([x, y]: Punto, r: number, clase: string) => `<circle class="${clase}" cx="${x}" cy="${y}" r="${r}"/>`;
+/** Reflejo horizontal para los apartados de la derecha; las formas se describen con la figura a su derecha. */
+const reflejo = (w: number, si: boolean) => (puntos: Punto[]) => puntos.map(([x, y]): Punto => [si ? w - x : x, y]);
+type Reflejo = ReturnType<typeof reflejo>;
+
+/** Marco grande (Conversación): línea clara con chaflanes, escalones y nodos, barra de trama y cuadrícula tenue. */
+function marcoGrande(w: number, h: number, R: Reflejo): Forma {
+  const C = limitar(24, Math.min(w * .1, h * .14), 45); // chaflán del lado de la figura
+  const E = 10; // alto de los escalones y fondo del entrante
+  const D = limitar(14, h * .07, 34), F = 12; // chaflanes de abajo: el exterior y el de la figura
+  const e = w * .22, s = w * .3, y1 = h * .2, y2 = y1 + limitar(30, h * .16, 150);
+  const vertices = R([[0, 0], [e, 0], [e + E, E], [w - C, E], [w, E + C], [w, h - E - F], [w - F, h - E], [s + E, h - E], [s, h], [D, h], [0, h - D], [0, y2 + E], [E, y2], [E, y1 + E], [0, y1]]);
+  const contorno = trazo(vertices) + "Z";
+
+  // barra de arriba: rayas diagonales, un tramo central de rayas verticales y tres puntos al final
+  const x0 = e + E + 12, x1 = w - C - 42, medio = (x0 + x1) / 2, t = Math.min(40, (x1 - x0) * .24) / 2;
+  let diagonales = "", verticales = "";
+  for (let x = x0; x <= x1 - 6; x += 6) if (x + 8 < medio - t || x > medio + t + 2) diagonales += trazo(R([[x, 6.5], [x + 6, .5]]));
+  for (let x = medio - t; x <= medio + t; x += 5) verticales += trazo(R([[x, 0], [x, 7]]));
+  const puntos = R([[x1 + 10, 3.5], [x1 + 18, 3.5], [x1 + 26, 3.5]]).map(p => circulo(p, 2, "claro")).join("");
+  // fila de rectángulos de abajo
+  const inicio = s + E + w * .12, cuantos = Math.min(12, Math.floor((w - inicio - F) / 8));
+  let rectangulos = "";
+  for (let i = 0; i < cuantos; i++) {
+    const x = inicio + i * 8;
+    rectangulos += trazo(R([[x, h - 5], [x + 5, h - 5], [x + 5, h], [x, h]])) + "Z";
+  }
+  const nodos = R([[e, 0], [w - C, E], [w, E + C], [w - F, h - E], [s + E, h - E], [D, h], [E, y1 + E]])
+    .map(p => circulo(p, 11, "halo") + circulo(p, 7.5, "halo") + circulo(p, 4.5, "nodo")).join("");
+
+  return {
+    vertices,
+    dibujo: `<pattern id="reja-chat" width="22" height="22" patternUnits="userSpaceOnUse"><path class="reja" d="M22 0H0V22"/></pattern>`
+      + fondo(contorno) + `<path class="cuadricula" style="fill:url(#reja-chat)" d="${contorno}"/>`
+      + ruta(contorno, "resplandor") + ruta(contorno, "contorno")
+      + (x1 - x0 >= 60 ? ruta(diagonales, "trama") + ruta(verticales, "trama viva") + puntos : "")
+      + `<path class="claro" d="${rectangulos}"/>` + nodos,
+  };
+}
+
+/** Marco pequeño (Archivos): contorno limpio con dos muescas, líneas sueltas de circuito y un brillo en una esquina. */
+function marcoPequeno(w: number, h: number, R: Reflejo): Forma {
+  const c = limitar(10, Math.min(h * .14, w * .05), 24), N = 10; // chaflán, corto para no llegar al título, y fondo de las muescas
+  const a1 = Math.max(c + 14, w * .14), a2 = a1 + limitar(54, w * .28, 190); // muesca de arriba
+  const b1 = w * .4, b2 = b1 + limitar(50, w * .24, 160); // muesca de abajo
+  const vertices = R([[c, 0], [a1, 0], [a1 + N, N], [a2 - N, N], [a2, 0], [w - c, 0], [w, c], [w, h - c], [w - c, h], [b2, h], [b2 - N, h - N], [b1 + N, h - N], [b1, h], [c, h], [0, h - c], [0, c]]);
+  const contorno = trazo(vertices) + "Z";
+  const circuitos: Punto[][] = [
+    [[a1 + 12, -2], [a1 + 17, 3], [a2 - 17, 3], [a2 - 12, -2]],
+    [[c + 34, -10], [c - 4, -10], [-10, c - 4], [-10, h * .64]],
+    [[w + 10, h * .55], [w + 10, h - c + 4], [w - c + 4, h + 10], [w * .7, h + 10]],
+  ];
+  const [centro] = R([[0, 0]]);
+  return {
+    vertices,
+    dibujo: `<radialGradient class="brillo" id="brillo-archivos" gradientUnits="userSpaceOnUse" cx="${centro[0]}" cy="${centro[1]}" r="${limitar(140, w * .6, 340)}"><stop offset="0"/><stop offset="1"/></radialGradient>`
+      + fondo(contorno) + `<path class="luz" style="fill:url(#brillo-archivos)" d="${contorno}"/>`
+      + ruta(contorno, "resplandor") + ruta(contorno, "borde")
+      + circuitos.map(puntos => {
+        const p = R(puntos);
+        return ruta(trazo(p), "circuito") + [p[0], p.at(-1)!].map(x => circulo(x, 5, "halo") + circulo(x, 2.5, "nodo")).join("");
+      }).join(""),
+  };
+}
+
+/** Marco del aviso: doble, el de fuera con tramos de distinto grosor y el de dentro fino, con destellos en las esquinas. */
+function marcoAviso(w: number, h: number): Forma {
+  const c = 14, m = 11, ci = c - m * .6; // esquina recortada, separación del segundo marco y su esquina
+  const ocho = (d: number, corte: number): Punto[] => [[d + corte, d], [w - d - corte, d], [w - d, d + corte], [w - d, h - d - corte], [w - d - corte, h - d], [d + corte, h - d], [d, h - d - corte], [d, d + corte]];
+  const vertices = ocho(0, c), contorno = trazo(vertices) + "Z", interior = trazo(ocho(m, ci)) + "Z";
+  const alto = Math.min(h * .4, 150), bajo = Math.min(h * .36, 130), y = h * .2, largo = limitar(14, h * .12, 44);
+  const bloques: Punto[][] = [
+    [[w * .56, -1], [w * .56 + 7, -8], [w - c + 3, -8], [w + 8, c - 3], [w + 8, alto], [w + 3, alto + 5], [w + 1, alto + 5], [w + 1, c], [w - c, -1]],
+    [[w * .3, h + 1], [w * .3 - 5, h + 6], [c - 2, h + 6], [-6, h - c + 2], [-6, h - bajo], [-1, h - bajo - 5], [-1, h - c], [c, h + 1]],
+    [[-8, y], [-1, y - 6], [-1, y + largo + 6], [-8, y + largo]],
+  ];
+  const destellos: Punto[][] = [
+    [[m, m + ci + 24], [m, m + ci], [m + ci, m], [m + ci + 24, m]], [[w - m - ci - 24, m], [w - m - ci, m], [w - m, m + ci], [w - m, m + ci + 24]],
+    [[w - m, h - m - ci - 24], [w - m, h - m - ci], [w - m - ci, h - m], [w - m - ci - 24, h - m]], [[m + ci + 24, h - m], [m + ci, h - m], [m, h - m - ci], [m, h - m - ci - 24]],
+  ];
+  const rayas = (x: number, y: number) => Array.from({ length: 9 }, (_, i) => trazo([[x + (i - 4) * 6, y - 6], [x + (i - 4) * 6, y + 6]])).join("");
+  const destello = destellos.map(p => trazo(p)).join("");
+  return {
+    vertices,
+    dibujo: degradado("vidrio-aviso") + fondo(contorno, "vidrio-aviso") + ruta(contorno, "resplandor") + ruta(contorno, "borde")
+      + bloques.map(p => `<path class="relleno" d="${trazo(p)}Z"/>`).join("")
+      + ruta(trazo([[c + 4, -4.5], [w * .17, -4.5]]), "tramo")
+      + ruta(trazo([[w + 5, h * .6], [w + 5, h - c + 2], [w - c + 2, h + 5], [w * .72, h + 5]]), "tramo fino")
+      + ruta(interior, "resplandor") + ruta(interior, "interior") + ruta(destello, "resplandor") + ruta(destello, "destello")
+      + ruta(rayas(w * .28, 0) + rayas(w * .58, h), "rayas"),
+  };
+}
+
+/** El marco de cada apartado. En los de la derecha («data-der») va reflejado: el lado que mira a la figura queda hacia ella. */
 function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco) {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return;
-  if (el === aviso) return enmarcarAviso(w, h, frente, trasera, cantos);
-  const reflejado = el.hasAttribute("data-der");
-  const R = (puntos: Punto[]) => puntos.map(([x, y]): Punto => [reflejado ? w - x : x, y]);
-  const P = (puntos: Punto[]) => trazo(R(puntos));
-  const vertices = R([[0, 0], [w - 34, 0], [w, 34], [w, h], [26, h], [0, h - 26]]);
-  const contorno = trazo(vertices) + "Z";
-  frente.innerHTML = `<path class="fondo" fill="url(#vidrio)" d="${contorno}"/>` + ruta(contorno, "borde")
-    // trazos gruesos: lado que mira a la figura, esquina exterior y base
-    + ruta(P([[w * .62, -7], [w - 31, -7], [w + 7, 31], [w + 7, h * .58]]), "grueso")
-    + ruta(P([[w + 7, h * .58 + 14], [w + 7, h * .58 + 40]]), "grueso tenue")
-    + ruta(P([[-7, h * .44], [-7, h - 23], [23, h + 7], [w * .34, h + 7]]), "grueso")
-    + ruta(P([[w * .34 + 14, h + 7], [w * .34 + 70, h + 7]]), "grueso tenue")
-    + ruta(P([[-7, 34], [-7, -7], [w * .2, -7]]), "fino");
-  trasera.innerHTML = ruta(contorno, "borde");
+  const reflejado = el.hasAttribute("data-der"), R = reflejo(w, reflejado);
+  const { vertices, dibujo } = el === aviso ? marcoAviso(w, h) : el === archivos ? marcoPequeno(w, h, R) : marcoGrande(w, h, R);
+  frente.innerHTML = dibujo;
+  trasera.innerHTML = ruta(trazo(vertices) + "Z", "borde");
   ponerCantos(cantos, vertices);
-  ancla.style.left = `${reflejado ? -7 : w + 7}px`;
+  if (el === aviso) return;
+  ancla.style.left = `${reflejado ? 0 : w}px`;
   const fraccion = Number(el.dataset.ancla);
   ancla.style.top = `${fraccion ? h * fraccion : Math.min(h * .3, 70)}px`;
-}
-
-/** El marco del aviso: doble, con las esquinas recortadas y reforzadas. */
-function enmarcarAviso(w: number, h: number, frente: SVGSVGElement, trasera: SVGSVGElement, cantos: HTMLElement[]) {
-  const c = 30, m = 11; // esquina recortada y separación del segundo marco
-  const ocho = (d: number, corte: number): Punto[] => [[d + corte, d], [w - d - corte, d], [w - d, d + corte], [w - d, h - d - corte], [w - d - corte, h - d], [d + corte, h - d], [d, h - d - corte], [d, d + corte]];
-  const vertices = ocho(0, c), contorno = trazo(vertices) + "Z";
-  const esquinas: Punto[][] = [
-    [[-6, c + 52], [-6, c - 3], [c - 3, -6], [c + 52, -6]], [[w - c - 52, -6], [w - c + 3, -6], [w + 6, c - 3], [w + 6, c + 52]],
-    [[w + 6, h - c - 52], [w + 6, h - c + 3], [w - c + 3, h + 6], [w - c - 52, h + 6]], [[c + 52, h + 6], [c - 3, h + 6], [-6, h - c + 3], [-6, h - c - 52]],
-  ];
-  frente.innerHTML = degradado("vidrio-aviso") + `<path class="fondo" fill="url(#vidrio-aviso)" d="${contorno}"/>` + ruta(contorno, "borde")
-    + ruta(trazo(ocho(m, c - m * .6)) + "Z", "interior") + esquinas.map(p => ruta(trazo(p), "refuerzo")).join("")
-    // pestañas en el centro de arriba y de abajo
-    + ruta(trazo([[w * .32, -6], [w * .68, -6]]), "pestana") + ruta(trazo([[w * .4, h + 6], [w * .6, h + 6]]), "pestana");
-  trasera.innerHTML = ruta(contorno, "borde");
-  ponerCantos(cantos, vertices);
 }
 
 /** Posición de reposo respecto a la interfaz, sin contar los desplazamientos con «transform». */

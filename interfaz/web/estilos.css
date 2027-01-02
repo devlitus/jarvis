@@ -95,16 +95,30 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app stop:nth-child(3) { stop-color: #05131f; stop-opacity: .9; }
 .app #aviso.pide stop:nth-child(1) { stop-color: color-mix(in srgb, var(--tono) 26%, #140d06); stop-opacity: .92; }
 .app #aviso.pide stop:nth-child(2), .app #aviso.pide stop:nth-child(3) { stop-color: color-mix(in srgb, var(--tono) 7%, #100a04); stop-opacity: .95; }
-.app .forma path:not(.fondo) { fill: none; stroke: var(--tono); stroke-width: 5; }
-.app .forma path.borde { stroke-width: 1; opacity: .45; }
-.app .forma path.fino { stroke-width: 2; }
-.app .forma path.tenue { opacity: .45; }
-/* El del aviso: doble, con refuerzos en las esquinas y resplandor */
+.app .forma path:not(.fondo) { fill: none; stroke: var(--tono); stroke-width: 2; }
+.app .forma path.resplandor { stroke-width: 7; opacity: .15; }
+/* Grande: línea clara, trama y nodos */
+.app .forma path.contorno { stroke: color-mix(in srgb, var(--tono) 30%, white); }
+.app .forma path.reja { stroke-width: 1; opacity: .09; }
+.app .forma path.cuadricula, .app .forma path.luz { stroke: none; }
+.app .forma path.trama { stroke-width: 2.5; opacity: .75; }
+.app .forma path.trama.viva { stroke: color-mix(in srgb, var(--tono) 30%, white); opacity: 1; }
+.app .forma path.claro, .app .forma .claro { fill: color-mix(in srgb, var(--tono) 30%, white); stroke: none; }
+.app .forma .nodo { fill: color-mix(in srgb, var(--tono) 15%, white); }
+.app .forma .halo { fill: var(--tono); opacity: .22; }
+/* Pequeño: circuito y brillo de esquina */
+.app .forma path.circuito { stroke-width: 1.2; opacity: .75; }
+.app .brillo stop:nth-child(1) { stop-color: var(--tono); stop-opacity: .22; }
+.app .brillo stop:nth-child(2) { stop-color: var(--tono); stop-opacity: 0; }
+/* El del aviso: doble, con tramos gruesos, destellos y resplandor */
 .app #aviso .forma:not(.trasera) { filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tono) 60%, transparent)); }
-.app #aviso .forma path.borde { stroke-width: 2.5; opacity: 1; }
-.app #aviso .forma path.interior { stroke-width: 1.2; opacity: .55; }
-.app #aviso .forma path.refuerzo { stroke-width: 7; stroke: color-mix(in srgb, var(--tono) 72%, white); }
-.app #aviso .forma path.pestana { stroke-width: 6; }
+.app #aviso .forma path.resplandor { stroke-width: 8; opacity: .18; }
+.app #aviso .forma path.interior { stroke-width: 1.5; opacity: .8; }
+.app #aviso .forma path.relleno { fill: var(--tono); stroke: none; }
+.app #aviso .forma path.tramo { stroke-width: 4; }
+.app #aviso .forma path.tramo.fino { stroke-width: 2.5; }
+.app #aviso .forma path.destello { stroke-width: 2.5; stroke: color-mix(in srgb, var(--tono) 45%, white); }
+.app #aviso .forma path.rayas { stroke-width: 3; stroke: color-mix(in srgb, var(--tono) 72%, white); }
 
 /* Botones con relieve: se hunden al pulsarlos */
 .app button.tecla, .app .mandos button.tecla { padding: .65em 1.3em; border: 0; border-radius: 0; color: var(--texto); background: linear-gradient(#1d4a66, #0d2a3d); box-shadow: inset 0 1px rgba(255, 255, 255, .35), 0 5px #071c2a, 0 5px 0 1px rgba(134, 214, 255, .35), 0 12px 22px rgba(0, 0, 0, .5); transition: transform .1s, box-shadow .1s, filter .2s; }
@@ -209,7 +223,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app #aviso { flex: 0 1 auto; max-height: 100%; }
 .app #aviso.pide { --tono: var(--aviso); }
 .app #aviso.peligro { --tono: #ff7a6b; }
-.app #aviso .dentro { padding: 1.2em 1.4em; }
+.app #aviso .dentro { padding: max(20px, 1.2em) max(24px, 1.4em); } /* por dentro del segundo marco */
 .app #aviso h2 { flex: none; color: var(--tono); margin-bottom: .4em; }
 .app #aviso .que { flex: 0 0 auto; min-height: 1.35em; max-height: 5.4em; overflow: hidden auto; overflow-wrap: anywhere; white-space: pre-line; font: 300 1.25em/1.35 var(--titular); }
 .app #cambio-nota { flex: none; min-height: 0; margin-top: .5em; }
@@ -321,6 +335,8 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .cambio pre { font-size: .9em; }
   .app .ficha .tipo { font-size: .85em; }
 
+  /* El contenido, por dentro de los escalones, la trama y las muescas de cada marco */
+  .app .chat .dentro { padding: calc(12px + 1em) max(20px, 1.3em) calc(10px + .7em) max(16px, 1.1em); }
   .arrastrando .app .archivos { --tono: #d4f2ff; }
   .arrastrando .app .archivos .fondo { fill: #1c4a68; }
 }
@@ -335,6 +351,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 @media (min-width: 1081px) and (max-width: 1500px) {
   .app .cambio pre span { width: auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .app .dentro { padding-inline: .9em; }
+  .app .chat .dentro { padding-inline: 14px 18px; } /* columna estrecha: lo justo para no pisar el entrante */
   .app .capsula p { font-size: 11px; } /* como en placas.ts */
   .app .consumo { gap: .4em; }
   .app .franja { gap: 1em; }
@@ -348,6 +365,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app h2 { margin-bottom: .3em; }
   .app .charla { gap: 1.3em; }
   .app .dentro { padding-block: .6em .7em; }
+  .app .archivos .dentro { padding-bottom: 13px; } /* por encima de la muesca de abajo */
 }
 
 /* Primera apertura del programa instalado */
@@ -382,7 +400,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .capsula p { font-size: 11px; }
   /* El aviso cae sobre la figura, sin tapar los hologramas de debajo */
   .app .lugar-aviso { grid-area: centro; align-self: start; justify-self: center; width: min(100%, 560px); max-height: calc(100% - 170px); min-height: 0; margin-top: 8px; z-index: 1; display: flex; flex-direction: column; }
-  .app #aviso .dentro { padding-block: .9em; } /* con la franja encima, el hueco de la figura es algo menor */
+  .app #aviso .dentro { padding-block: max(16px, .9em); } /* con la franja encima, el hueco de la figura es algo menor */
   .app .lugar-aviso:not(.visible) { display: none; }
   .ficha .tipo { display: none; }
   .ficha { padding-left: 12px; }
