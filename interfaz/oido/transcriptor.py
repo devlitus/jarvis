@@ -22,7 +22,7 @@ MODELO_CPU = os.environ.get("JARVIS_WHISPER_CPU", "small")
 PYTHON_VOZ = Path(os.environ.get("JARVIS_PYTHON_VOZ") or Path(__file__).resolve().parents[2] / "voz/rapido/.venv/Scripts/python.exe")
 CUDA = PYTHON_VOZ.parents[1] / "Lib/site-packages/torch/lib"
 # Orienta el reconocimiento hacia el vocabulario habitual.
-CONTEXTO = "Hola, Jarvis. Jarvis, Claude, Claude Code, Sonnet, subagente, worktree, worktrees, sandbox, jcpm, ComfyUI, Blender, VRAM, Git, commit, push, branch, main, origin, hook, README, TypeScript, Python, pnpm, Tauri, pull request, servidor, interfaz, carpeta work, UI, Opus."
+CONTEXTO = "Hola, Jarvis. Jarvis, Claude, Claude Code, Sonnet, subagente, worktree, worktrees, sandbox, jcpm, ComfyUI, Blender, VRAM, Git, CLI, GitHub CLI, commit, push, branch, main, origin, hook, README, TypeScript, Python, pnpm, Tauri, pull request, servidor, interfaz, carpeta work, UI, Opus."
 # Por debajo de esta confianza (media del logaritmo de la probabilidad), el texto puede ser inventado.
 # El modelo grande pasa de -0.5 en lo que entiende bien; el pequeño es menos seguro también cuando acierta.
 CONFIANZA_MINIMA, CONFIANZA_MINIMA_CPU = -0.7, -1.0
