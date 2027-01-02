@@ -230,6 +230,8 @@ La columna izquierda de la interfaz ampliada muestra la carpeta de trabajo: nave
 - Antes de abrir un programa o un guion, pregunta.
 - Son acciones suyas, no de Claude: no piden permiso.
 
+Junto a él, una papelera: lo borrado entra volando y, al pulsarla, se ve la lista con «Restaurar». Solo recoge lo borrado desde este explorador, desde cualquier carpeta de trabajo, y lo anota en `~/.jarvis/papelera.json`. Restaurar no sobrescribe ni crea carpetas; la papelera no se puede vaciar desde Jarvis. Está en `interfaz/papelera.ts`.
+
 #### Carpeta de trabajo
 
 Jarvis puede trabajar en cualquier carpeta. Se elige en la franja superior de la interfaz ampliada, que recuerda las últimas. Al volver a una, continúa su última conversación, si la cuenta en uso la conserva; la pantalla no recupera lo ya dicho. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.
@@ -412,13 +414,15 @@ interfaz/
   worktrees.ts        Copias de trabajo de Git para los subagentes
   zona.ts             Zona de trabajo: dónde se edita sin preguntar, además de la carpeta abierta
   adjuntos.ts         Valida y guarda los archivos que se envían a Claude
+  explorador.ts       Explorador de la carpeta de trabajo
+  papelera.ts         Lo borrado desde él y cómo restaurarlo
   preparacion.ts      Localiza los programas y, instalado, descarga lo que falte
   modelos.ts          Modelos que se descargan, con su versión y su hash
   instalador/         Genera el instalador de Windows
   escritorio.ts       Herramientas para abrir y colocar programas
   sandbox.ts          Ejecución de código ajeno en un contenedor desechable
   sandbox-tar.ts      Qué archivos entran y salen de él
-  pruebas/            Pruebas automáticas del sandbox
+  pruebas/            Pruebas automáticas
   uso.ts              Consumo de la ventana de 5 horas de Claude
   cuentas.ts          Cuenta de Claude en uso y qué comparte con la otra
   web/                Páginas: conversación, figura y panel

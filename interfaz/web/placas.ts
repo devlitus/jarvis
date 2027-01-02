@@ -50,15 +50,16 @@ app.prepend(comunes, enlaces);
 
 type Marco = { frente: SVGSVGElement; trasera: SVGSVGElement; cantos: HTMLElement[]; ancla: HTMLElement };
 const LADOS: Record<string, number> = { explorador: 15, chat: 15, archivos: 16, aviso: 8 };
-const marcos = new Map<HTMLElement, Marco>(piezas.map(el => {
+function crearMarco(el: HTMLElement, lados: number): Marco {
   const trasera = crearSvg("forma trasera"), frente = crearSvg("forma");
   // tantos cantos como lados tiene su contorno
-  const cantos = Array.from({ length: LADOS[el.dataset.placa!] }, () =>Object.assign(document.createElement("b"), { className: "canto", ariaHidden: "true" }));
+  const cantos = Array.from({ length: lados }, () =>Object.assign(document.createElement("b"), { className: "canto", ariaHidden: "true" }));
   // Punto del borde al que llega la línea del arco: al ser un elemento, su posición proyectada la da el navegador.
   const ancla = Object.assign(document.createElement("i"), { className: "ancla", ariaHidden: "true" });
   el.prepend(trasera, ...cantos, frente, ancla);
-  return [el, { frente, trasera, cantos, ancla }];
-}));
+  return { frente, trasera, cantos, ancla };
+}
+const marcos = new Map<HTMLElement, Marco>(piezas.map(el => [el, crearMarco(el, LADOS[el.dataset.placa!])]));
 
 type Punto = [number, number];
 const trazo = (puntos: Punto[]) => "M" + puntos.map(p => p.join(" ")).join("L");
@@ -182,6 +183,17 @@ function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco) {
   ancla.style.left = `${reflejado ? 0 : w}px`;
   const fraccion = Number(el.dataset.ancla);
   ancla.style.top = `${fraccion ? h * fraccion : Math.min(h * .3, 70)}px`;
+}
+
+const aparte = new Map<HTMLElement, Marco>();
+/**
+ * Para una placa que se abre por encima (la lista de la papelera): el marco grande, sin línea al arco ni contar en la
+ * disposición. Se vuelve a llamar cuando cambia de tamaño.
+ */
+export function enmarcarAparte(el: HTMLElement) {
+  let marco = aparte.get(el);
+  if (!marco) aparte.set(el, marco = crearMarco(el, LADOS.explorador));
+  enmarcar(el, marco);
 }
 
 /** Posición de reposo respecto a la interfaz, sin contar los desplazamientos con «transform». */

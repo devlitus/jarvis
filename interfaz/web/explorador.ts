@@ -3,6 +3,7 @@
  * decide el servidor (explorador.ts). Las rutas son relativas a la carpeta y llevan la raíz que se está mostrando.
  */
 import { traer } from "./archivos.ts";
+import { actualizarPapelera, conectar, echar, retenerPapelera } from "./papelera.ts";
 
 type Elemento = { nombre: string; carpeta: boolean; enlace: boolean; fuera: boolean; tamano: number | null; fecha: number | null };
 type Accion = "abrir" | "charla" | "copiar" | "mover" | "renombrar" | "borrar" | "nueva" | "pegar";
@@ -90,7 +91,9 @@ const subirUno = () => { if (ruta) ir(ruta.split("/").slice(0, -1).join("/")); }
 const enfocar = () => filas.focus({ preventScroll: true });
 /** Vuelve a pedir la carpeta. Conserva la selección y el desplazamiento, y si nada ha cambiado no toca la lista. */
 export async function refrescar() {
-  if (!raiz || editando) return;
+  if (!raiz) return;
+  actualizarPapelera(); // lo borrado puede haber cambiado igual que la carpeta
+  if (editando) return;
   const este = ++turno, r = await pedir("listar", { ruta });
   if (este !== turno || editando) return;
   if (r.error) {
@@ -129,7 +132,7 @@ function fechar(ms: number) {
   const d = new Date(ms), este = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString("es-ES", este ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" }).replace(".", "");
 }
-const dibujoDe = (e: Elemento) => e.enlace ? "enlace" : e.carpeta ? "carpeta" : /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(e.nombre) ? "imagen"
+const dibujoDe = (e: Pick<Elemento, "nombre" | "carpeta" | "enlace">) => e.enlace ? "enlace" : e.carpeta ? "carpeta" : /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(e.nombre) ? "imagen"
   : /\.(ts|js|json|html|css|py|rs|ps1|sh|toml|ya?ml|xml)$/i.test(e.nombre) ? "codigo" : "doc";
 function fila(e: Elemento, i: number) {
   const li = nodo("li", e.carpeta ? "carpeta" : "");
@@ -207,7 +210,21 @@ function hacer(accion: Accion) {
   else if (accion === "pegar") pegar();
   else if (accion === "renombrar") renombrar(s[0].nombre);
   else if (accion === "nueva") nueva();
-  else preguntar(`¿Enviar ${s.length === 1 ? `«${s[0].nombre}»` : cuantos(s.length)} a la papelera?`, "Borrar", () => ejecutar("borrar", { rutas }, "Enviando a la papelera…"));
+  else preguntar(`¿Enviar ${s.length === 1 ? `«${s[0].nombre}»` : cuantos(s.length)} a la papelera?`, "Borrar", () => borrar(s, rutas));
+}
+/** Lo que el servidor confirma que se ha borrado vuela de su fila a la papelera (papelera.ts). */
+async function borrar(s: Elemento[], rutas: string[]) {
+  // Antes de pedirlo: al volver, las filas ya no están.
+  const salientes = s.map(({ nombre }) => {
+    const li = filaDe(nombre)!, r = li.getBoundingClientRect(), lista = filas.getBoundingClientRect();
+    const y = Math.max(lista.top, Math.min(r.y, lista.bottom - r.height)); // si está fuera de la vista, desde el borde
+    return { nombre, icono: li.querySelector("path")?.getAttribute("d") ?? "", caja: { x: r.x, y, width: r.width, height: r.height } };
+  });
+  const de = raiz, soltar = retenerPapelera();
+  try {
+    const r = await ejecutar("borrar", { rutas }, "Enviando a la papelera…");
+    if (de === raiz) echar(salientes.filter((_, i) => r.borrados?.includes(rutas[i])));
+  } finally { soltar(); }
 }
 /** Una petición que cambia archivos: mientras dura no se admite otra, y al acabar se cuenta lo que no ha ido bien. */
 async function ejecutar(accion: string, datos: object, mientras: string) {
@@ -363,6 +380,7 @@ function cerrarTodo() {
 }
 
 /* ---------- Controles ---------- */
+conectar({ pedir, medir, fechar, icono: e => icono(dibujoDe({ ...e, enlace: false })), alRestaurar: refrescar });
 subir.innerHTML = ICONOS.subir;
 subir.onclick = () => { subirUno(); enfocar(); };
 barra.append(...ACCIONES.map(([accion, nombre]) => {

@@ -273,6 +273,36 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app .menu-explorador button:is(:hover, :focus-visible):not(:disabled) { background: var(--velo); outline: 0; }
 .app .menu-explorador button.aparte { border-top: 1px solid var(--linea); }
 
+/* La papelera (papelera.ts): la caja es el punto del suelo en el que apoya; el trayecto, el lienzo de las fichas en el aire. */
+.app .papelera { position: absolute; z-index: 1; width: 0; height: 0; pointer-events: none; }
+.app .papelera canvas { position: absolute; max-width: none; }
+.app .papelera p { position: absolute; left: -8em; width: 16em; text-align: center; white-space: nowrap; font: 400 .86em/1.3 var(--titular); color: var(--luz); text-shadow: 0 0 10px var(--fondo), 0 0 4px var(--fondo); }
+.app .papelera b { display: block; font-weight: 400; }
+.app .papelera span { display: block; color: var(--texto); }
+.app .papelera button { position: absolute; padding: 0; border: 0; border-radius: 12px; background: none; pointer-events: auto; }
+.app .trayecto-papelera { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+@media (min-width: 1081px) and (max-width: 1500px) { .app .papelera p { font-size: 11px; } }
+@media (max-width: 1080px) { .app .papelera { display: none; } }
+
+/* La placa de lo borrado, con el marco del explorador */
+.app .placa-papelera { position: absolute; z-index: 4; }
+.app .placa-papelera[hidden], .app .placa-papelera [hidden] { display: none; }
+.app .placa-papelera svg:not(.forma) { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.app .borrados { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
+.app .borrados:empty::after { content: attr(data-vacio); display: block; padding: .3em 0; }
+.app .borrados li { display: grid; grid-template-columns: 1.3em minmax(0, 1fr) auto auto; column-gap: .6em; align-items: center; padding: .35em .3em; border-bottom: 1px solid rgba(134, 214, 255, .18); }
+.app .borrados li:hover { background: rgba(143, 220, 255, .07); }
+.app .borrados .icono { grid-row: span 2; color: var(--luz); }
+.app .borrados b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.app .borrados small { color: var(--suave); font-size: .84em; white-space: nowrap; }
+.app .borrados .cuando, .app .borrados .peso { grid-column: 3; text-align: right; }
+.app .borrados .lugar { grid-column: 2; grid-row: 2; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.app .borrados button { grid-column: 4; grid-row: 1 / span 2; padding: .2em .8em; border: 0; background: none; box-shadow: 0 0 0 1px var(--linea); }
+.app .borrados button:hover:not(:disabled) { background: var(--velo); }
+.app .borrados button:disabled { opacity: .35; cursor: default; }
+.app .nota-borrados { flex: none; color: var(--suave); font-size: .86em; }
+@media (max-width: 1080px) { .app .placa-papelera { display: none; } }
+
 /* Aviso: lo mismo que el panel del escritorio, proyectado desde la figura */
 .app #aviso { flex: 0 1 auto; max-height: 100%; }
 .app #aviso.pide { --tono: var(--aviso); }
@@ -310,6 +340,8 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   /* El explorador ocupa la columna izquierda, con el ancho y el giro de Conversación, en espejo. */
   .app .explorador { position: absolute; left: var(--margen); width: var(--ancho); --arriba: max(8.5vh, calc(1vh + 2.75em + 14px)); top: var(--arriba); height: calc(91.5vh - var(--arriba)); transform: translateZ(-15px) rotateY(17deg); }
   .app .menu-explorador { font-size: .92em; }
+  /* Apenas girada, sobre su borde izquierdo: así ni pisa el explorador ni baja hasta la papelera. */
+  .app .placa-papelera { transform-style: preserve-3d; transform: rotateY(7deg); transform-origin: 0 100%; }
   /* Los contenedores no reciben clics: su plano taparía la mitad que se hunde al girar. */
   .app .charla, .app .pieza, .app .dentro { pointer-events: none; }
   .app .dentro > * { pointer-events: auto; }
@@ -395,6 +427,9 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   /* El contenido, por dentro de los escalones, la trama y las muescas de cada marco */
   .app .chat .dentro { padding: calc(12px + 1em) max(20px, 1.3em) calc(10px + .7em) max(16px, 1.1em); }
   .app .explorador .dentro { padding: calc(12px + 1em) max(16px, 1.1em) calc(10px + .7em) max(20px, 1.3em); }
+  .app .placa-papelera .dentro { padding: calc(12px + 1em) max(20px, 1.3em) calc(10px + .9em); }
+  /* Aquí, toda la placa recibe los clics: uno en un hueco no cuenta como de fuera. */
+  .app .placa-papelera, .app .placa-papelera .dentro { pointer-events: auto; }
   .arrastrando .app .archivos { --tono: #d4f2ff; }
   .arrastrando .app .archivos .fondo { fill: #1c4a68; }
 }
