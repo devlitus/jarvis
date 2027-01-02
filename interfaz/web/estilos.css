@@ -179,8 +179,9 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
    Están fuera del flujo: nada se mueve al aparecer ni al irse. Cada una se sitúa por el punto en el que apoya su base. */
 .app .centro { position: relative; }
 .app .centro > .capsulas { position: absolute; inset: 0; pointer-events: none; }
-.app .capsula { position: absolute; left: calc(var(--x) + var(--aparte)); top: var(--suelo); width: 0; height: 0; animation: capsula-entra .5s ease-out backwards; }
+.app .capsula { position: absolute; left: calc(var(--x) + var(--aparte)); top: var(--suelo); width: 0; height: 0; transition: left .55s cubic-bezier(.2, .6, .3, 1); animation: capsula-entra .5s ease-out backwards; }
 .app .capsula.izquierda { left: calc(var(--x) - var(--aparte)); }
+.app:has(.lugar-aviso.visible) .capsula { --aparte: var(--con-aviso); } /* se aparta para dejarle sitio */
 .app .capsula canvas { position: absolute; left: calc(var(--ancho) / -2); top: calc(var(--pie) - var(--alto)); width: var(--ancho); height: var(--alto); }
 .app .capsula p { position: absolute; left: -8em; top: calc(var(--pie) + 2px); width: 16em; text-align: center; white-space: nowrap; font: 400 .86em/1.3 var(--titular); color: var(--luz); text-shadow: 0 0 10px var(--fondo), 0 0 4px var(--fondo); }
 .app .capsula b { display: block; font-weight: 400; }
@@ -247,8 +248,9 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 
   /* Profundidad: cuanto más cerca de la figura está un apartado, más lejos queda. */
   .app .lado, .app .charla, .app .pieza, .app .dentro, .app .lugar-aviso { transform-style: preserve-3d; }
-  .app .pieza[data-placa=voz] { transform: translateZ(-30px) rotateY(13deg); }
-  .app .pieza[data-placa=carpeta] { transform: translateZ(-30px) rotateY(-13deg); }
+  /* Voz y carpeta, al fondo: reducidas hacia el lado de la figura, con la misma escala que placas.ts. */
+  .app .pieza[data-placa=voz] { transform-origin: 100% 0; transform: rotateY(13deg) scale3d(.66, .66, .66); }
+  .app .pieza[data-placa=carpeta] { transform-origin: 0 0; transform: rotateY(-13deg) scale3d(.66, .66, .66); }
   .app .pieza[data-placa=archivos] { transform: translateZ(-85px) rotateY(-21deg); }
   .app .pieza[data-placa=chat] { transform: translateZ(-15px) rotateY(-17deg); }
   /* Los contenedores no reciben clics: su plano taparía la mitad que se hunde al girar. */
@@ -276,6 +278,9 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   /* Voz y carpeta: pequeños, junto a la figura; dónde y con qué ancho, lo decide placas.ts. */
   .app .pieza[data-placa=voz], .app .pieza[data-placa=carpeta] { position: absolute; --fondo-placa: 22px; --flota: 8px; --flota-titulo: 14px; font-size: .92em; }
   .app .pieza[data-placa=voz] .dentro, .app .pieza[data-placa=carpeta] .dentro { padding: .7em 1em .8em; }
+  /* Apagadas mientras no se usan. La opacidad va en sus partes: en el recuadro entero lo dejaría sin profundidad. */
+  .app .pieza:is([data-placa=voz], [data-placa=carpeta]) :is(.forma, .canto, .dentro > *) { transition: opacity .3s; }
+  .app .pieza:is([data-placa=voz], [data-placa=carpeta]):not(:hover, :focus-within) :is(.forma, .canto, .dentro > *) { opacity: .5; }
   .app .pieza[data-placa=voz] .modos span { font-size: .92em; }
   .app .pieza.justa .modos { flex-wrap: wrap; gap: 3px; }
   .app .pieza.justa[data-placa] .dentro { padding-inline: .6em; }

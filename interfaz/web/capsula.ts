@@ -25,7 +25,7 @@ const capsulas = new Map<string, Capsula>();
 /** Medidas comunes, en píxeles de la página: las del vidrio y las del lienzo, más grande para que quepa lo que se dispersa. */
 let ancho = 0, alto = 0, marcoAncho = 0, marcoAlto = 0, luz = "";
 
-/** Con sitio, encima de los recuadros de voz y carpeta (placas.ts); en estrecho, a los lados de la figura, al pie de su hueco. */
+/** Con sitio, junto al arco de la figura (placas.ts); en estrecho, a los lados de la figura, al pie de su hueco. */
 function situar() {
   const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = nucleo, lado = Math.min(w, h);
   if (!lado) return;
@@ -35,7 +35,7 @@ function situar() {
   marcoAncho = Math.round(ancho * 2.6);
   marcoAlto = Math.round(alto * 1.45);
   const { suelo, aparte, x: eje } = sitio ?? { x: x + w / 2, suelo: y + h - 38, aparte: Math.min(lado * .4 + ancho, w / 2 - ancho * .9) };
-  for (const [nombre, valor] of [["x", eje], ["suelo", suelo], ["aparte", aparte], ["ancho", marcoAncho], ["alto", marcoAlto], ["pie", ancho * .2]] as const)
+  for (const [nombre, valor] of [["x", eje], ["suelo", suelo], ["aparte", aparte], ["con-aviso", sitio?.conAviso ?? aparte],["ancho", marcoAncho], ["alto", marcoAlto], ["pie", ancho * .2]] as const)
     grupo.style.setProperty(`--${nombre}`, `${valor}px`);
 }
 alTrazar(() => { if (capsulas.size) { situar(); pedirFotograma(); } });

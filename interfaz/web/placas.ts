@@ -4,8 +4,8 @@
  *
  * Alrededor de la figura hay una base de anillos de luz en perspectiva y un arco graduado en dos planos, unido por una línea
  * fina con nodos al borde proyectado de cada apartado. Con el aviso a la vista, la figura baja hasta la base y un lienzo dibuja
- * el haz que sube desde ella hasta el aviso. Los recuadros de voz y carpeta se sitúan junto a la figura, y encima de ellos, las
- * cápsulas de capsula.ts.
+ * el haz que sube desde ella hasta el aviso. Los recuadros de voz y carpeta quedan al fondo, a los lados de la figura, y
+ * encima de ellos, las cápsulas de capsula.ts.
  *
  * La columna de la izquierda, tan ancha como el 84 % de la derecha más su escalón, se deja libre.
  *
@@ -17,6 +17,7 @@ const FOTOGRAMA_MS = 1000 / 30;
 const ENTRADA_MS = 650; // lo que dura, con margen, la subida del aviso
 const SVG = "http://www.w3.org/2000/svg";
 const ESCALA_FIGURA = .4; // la misma que aplica estilos.css a la figura con el aviso a la vista
+const ESCALA_LEJOS = .66; // la misma que aplica estilos.css a voz y carpeta, que quedan al fondo
 
 // Con la ventana estrecha se mantiene la disposición plana, sin arco, base ni haz.
 const amplia = matchMedia("(min-width: 1081px)");
@@ -161,10 +162,11 @@ function colocar() {
   }
   const { cx, cy, medio } = figura(), R = radio(medio), m = margenes();
   const libre = Math.min(cx - m.izquierda, m.derecha - cx) - 8, nominal = limitar(218, innerWidth * .12, 410);
-  const alLado = libre - R - 24 >= 180;
+  const alLado = libre - R - 24 >= 180 * ESCALA_LEJOS;
   bajados = !alLado;
   const aparte = alLado ? R + 24 : medio * .84 + 6; // sin sitio, justo fuera de la base
-  const ancho = Math.round(Math.min(nominal, libre - aparte)), y = Math.round(cy + R * (alLado ? .4 : .8));
+  // Se reducen hacia el lado de la figura: el ancho es el de antes de reducir. Cerca del horizonte, que pasa por el centro.
+  const ancho = Math.round(Math.min(nominal, (libre - aparte) / ESCALA_LEJOS)), y = Math.round(cy + R * (alLado ? .16 : .8));
   recuadros.forEach((el, derecha) => {
     el.classList.toggle("justa", ancho < 200);
     Object.assign(el.style, { width: `${ancho}px`, left: `${Math.round(derecha ? cx + aparte : cx - aparte - ancho)}px`, top: `${y}px` });
@@ -172,27 +174,25 @@ function colocar() {
 }
 
 /**
- * Dónde va cada cápsula, en las coordenadas de «.centro»: encima de su recuadro, en la mitad alta de la figura, fuera del arco y
- * del ancho del aviso, por debajo de la franja y de la línea de Archivos. Si no hay altura, se reduce; si no cabe entre el arco y
- * Archivos, pasa por debajo de este, junto a Conversación.
+ * Dónde va cada cápsula, en las coordenadas de «.centro»: junto al arco, en la mitad alta de la figura, por debajo de la franja y
+ * de la línea de Archivos. Con el aviso a la vista se aparta hasta dejarle su ancho («conAviso»). Si no hay altura, se reduce; si
+ * no cabe entre el arco, o el aviso, y Archivos, pasa por debajo de este, junto a Conversación.
  */
 export function sitioCapsulas() {
   if (!amplia.matches) return null;
   const { cx, cy, medio } = figura(), m = margenes(), origen = app.getBoundingClientRect(), { letra, mitad } = medidasCapsula(medio);
   const cajas = [voz, carpeta].map(el => el.getBoundingClientRect());
   const fondo = Math.min(cy, ...cajas.map(c => c.y - origen.y - 14)), rotulo = letra * 2.6 + 2;
-  const encima = cajas[1].x + cajas[1].width / 2 - origen.x - cx; // sobre el centro del recuadro; las dos, a igual distancia
   const probar = (techo: number, derecha: number) => {
     // Bajo su apoyo quedan el rótulo y algo de la cápsula (.088 de su alto); sobre él, el vidrio (1,07).
     const alto = Math.max(40, Math.min(medio * .6, (fondo - techo - rotulo) / 1.16));
-    const ancho = mitad(alto), minimo = Math.max(radio(medio) + 19, mitadAviso() + 14) + ancho;
-    const maximo = Math.min(cx - m.izquierda, derecha - cx) - ancho - 2;
-    return { alto, cabe: minimo <= maximo, aparte: Math.max(minimo, Math.min(encima, maximo)) };
+    const ancho = mitad(alto), aparte = radio(medio) + 19 + ancho, conAviso = Math.max(aparte, mitadAviso() + 14 + ancho);
+    return { alto, aparte, conAviso, cabe: conAviso <= Math.min(cx - m.izquierda, derecha - cx) - ancho - 2 };
   };
   let sitioBueno = probar(Math.max(franja.offsetTop + franja.offsetHeight, marcos.get(archivos)!.ancla.getBoundingClientRect().y - origen.y) + 10, m.arriba);
   if (!sitioBueno.cabe) sitioBueno = probar(archivos.getBoundingClientRect().bottom - origen.y + 10, m.derecha);
-  const { alto, aparte } = sitioBueno, base = sitio(centro);
-  return { x: cx - base.x, suelo: fondo - rotulo - alto * .088 - base.y, aparte, alto };
+  const { alto, aparte, conAviso } = sitioBueno, base = sitio(centro);
+  return { x: cx - base.x, suelo: fondo - rotulo - alto * .088 - base.y, aparte, conAviso, alto };
 }
 
 const elipse = (x: number, y: number, rx: number, clase: string) => `<ellipse class="${clase}" cx="${x}" cy="${y}" rx="${rx}" ry="${rx * .17}"/>`;
