@@ -3,6 +3,7 @@ import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animarCapsulas, mostrarSandbox } from "./capsula.ts";
 import { animar, escena } from "./escena.ts";
+import { mostrarExplorador, refrescar as refrescarExplorador } from "./explorador.ts";
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
 import { devolver, listo, nombreDelSistema, preparar, tomar } from "./microfono.ts";
@@ -247,6 +248,7 @@ function alSonar(e: any) {
   }, e.fase === "fin" ? 0 : retraso * 1000);
 }
 function alResponder(e: { bien: boolean; texto: string }) {
+  refrescarExplorador(); // Claude puede haber cambiado archivos
   if (!e.bien) return avisar(e.texto);
   const visible = e.texto.split("\n").filter(l => !l.includes("🔊")).join("\n").trim() || e.texto.replace("🔊", "").trim();
   anotar("jarvis", visible);
@@ -548,7 +550,7 @@ function cancelar() {
 }
 // Las llama la aplicación de escritorio (src-tauri/src/main.rs).
 Object.assign(window, {
-  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); animarCapsulas(si); },
+  mostrada(si: boolean) { animar(si); animarPlacas(si); animarHologramas(si); animarCapsulas(si); if (si) refrescarExplorador(); },
   tecla(cambio: "pulsada" | "soltada" | "combinada") {
     if (cambio === "pulsada") escuchar(false, true);
     else if (cambio === "soltada") soltar();
@@ -576,6 +578,7 @@ function mostrarCarpeta(c: typeof carpeta) {
   $("carpetas").replaceChildren(...opciones, new Option("Elegir otra…", ""));
   $("carpeta-nota").hidden = !c.amplia;
   $("carpetas").title = c.ruta;
+  mostrarExplorador(c);
 }
 $("carpetas").onchange = async () => {
   const lista = $<HTMLSelectElement>("carpetas"), ruta = lista.value;
@@ -591,7 +594,8 @@ $("carpetas").onchange = async () => {
 addEventListener("keydown", e => {
   if (e.key === "Escape") { if (permisos.length) decidir(false); else callar(); return; }
   const destino = e.target as HTMLElement;
-  if (e.code !== "Space" || destino.closest("input, button, select")) return;
+  // En el explorador tampoco los botones se activan con el espaciador: ahí también sirve para hablar.
+  if (e.code !== "Space" || destino.closest("input, select") || destino.closest("button") && !destino.closest("#explorador, .menu-explorador")) return;
   e.preventDefault();
   if (!e.repeat) escuchar();
 });

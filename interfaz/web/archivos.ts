@@ -32,9 +32,13 @@ function retirar(a: Archivo) {
   panel.classList.toggle("con", archivos.length > 0);
   if (a.id && a.situacion === "listo") pedir("/quitar", { id: a.id }).catch(() => {});
 }
-async function subir(a: Archivo, archivo: File) {
+/** De dónde sale: del contenido que ha llegado a la página, o del explorador, que lo guarda desde la carpeta. */
+export type Entrante = { nombre: string; tamano: number; subir: () => Promise<Response> };
+const soltado = (f: File): Entrante => ({ nombre: f.name, tamano: f.size, subir: () => fetch("/adjunto", { method: "POST", body: f, headers: { "X-Nombre": encodeURIComponent(f.name) } }) });
+
+async function subir(a: Archivo, pedirSubida: Entrante["subir"]) {
   try {
-    const r = await fetch("/adjunto", { method: "POST", body: archivo, headers: { "X-Nombre": encodeURIComponent(a.nombre) } });
+    const r = await pedirSubida();
     const datos = await r.json();
     if (!r.ok) return situar(a, "rechazado", datos.error);
     a.id = datos.id;
@@ -62,10 +66,10 @@ function volar(ficha: HTMLElement, x: number, y: number) {
   ], 800).finished.finally(() => { copia.remove(); ficha.style.opacity = ""; });
 }
 
-function recibir(entrantes: File[], x: number, y: number) {
+export function traer(entrantes: Entrante[], x: number, y: number) {
   let huecos = MAXIMO_POR_MENSAJE - archivos.filter(pendiente).length;
   const nuevos = entrantes.map(archivo => {
-    const nombre = archivo.name, extension = nombre.includes(".") ? nombre.split(".").at(-1)!.toUpperCase().slice(0, 5) : "?";
+    const nombre = archivo.nombre, extension = nombre.includes(".") ? nombre.split(".").at(-1)!.toUpperCase().slice(0, 5) : "?";
     const ficha = document.createElement("li"), datos = document.createElement("div"), quitar = crear("button", "", "✕") as HTMLButtonElement;
     const titulo = crear("span", "nombre", nombre);
     titulo.title = nombre;
@@ -73,11 +77,11 @@ function recibir(entrantes: File[], x: number, y: number) {
     quitar.type = "button";
     quitar.setAttribute("aria-label", `Quitar ${nombre}`);
     ficha.append(crear("span", "tipo", extension), datos, quitar);
-    const a: Archivo = { id: "", nombre, situacion: "subiendo", tamano: medir(archivo.size), ficha, subida: Promise.resolve() };
+    const a: Archivo = { id: "", nombre, situacion: "subiendo", tamano: medir(archivo.tamano), ficha, subida: Promise.resolve() };
     quitar.onclick = () => retirar(a);
-    if (archivo.size > MAXIMO_BYTES) situar(a, "rechazado", "Pasa de 20 MB");
+    if (archivo.tamano > MAXIMO_BYTES) situar(a, "rechazado", "Pasa de 20 MB");
     else if (huecos <= 0) situar(a, "rechazado", `Caben ${MAXIMO_POR_MENSAJE} archivos por mensaje`);
-    else { huecos--; situar(a, "subiendo"); a.subida = subir(a, archivo); }
+    else { huecos--; situar(a, "subiendo"); a.subida = subir(a, archivo.subir); }
     return a;
   });
   archivos.unshift(...nuevos);
@@ -120,13 +124,13 @@ addEventListener("drop", e => {
   e.preventDefault(); // sin esto, el navegador abriría el archivo en lugar de la interfaz
   marcar(false);
   window.focus(); // el espaciador debe servir para hablar justo después
-  recibir([...e.dataTransfer!.files], e.clientX, e.clientY);
+  traer([...e.dataTransfer!.files].map(soltado), e.clientX, e.clientY);
 });
 addEventListener("paste", e => {
   const datos = e.clipboardData;
   if (!datos?.files.length || datos.types.includes("text/plain")) return; // Office copia el texto también como imagen
   e.preventDefault();
   const pegados = [...datos.files].map(f => f.name === "image.png" ? new File([f], "Imagen pegada.png", { type: f.type }) : f);
-  recibir(pegados, innerWidth / 2, innerHeight / 2);
+  traer(pegados.map(soltado), innerWidth / 2, innerHeight / 2);
 });
 marcar(false);

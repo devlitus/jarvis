@@ -220,6 +220,16 @@ Si existe Claude Account Switcher, el conmutador de cuentas de Claude Desktop, J
 - La conversación continúa al cambiar, así que lo ya hablado se envía también a la otra cuenta. Si no se puede continuar, Jarvis avisa y empieza una nueva.
 - Las dos comparten el `CLAUDE.md` global, las reglas, las conversaciones, la memoria de los proyectos y los ajustes de la lista `AJUSTES`, en `interfaz/cuentas.ts`. No comparten la sesión, los plugins ni las skills.
 
+#### Explorador
+
+La columna izquierda de la interfaz ampliada muestra la carpeta de trabajo: navegar, filtrar, abrir, pasar a la conversación, copiar, mover, renombrar, borrar y crear carpetas. En ventanas estrechas no aparece. Está en `interfaz/explorador.ts`.
+
+- Solo ve y cambia lo que hay dentro de la carpeta de trabajo, y no sigue los enlaces que salen de ella.
+- Nunca sobrescribe.
+- Borrar es siempre mandar a la papelera. No borra lo que está en una unidad sin papelera o lo que pasa del 90 % de su tamaño máximo, porque Windows lo destruiría sin avisar.
+- Antes de abrir un programa o un guion, pregunta.
+- Son acciones suyas, no de Claude: no piden permiso.
+
 #### Carpeta de trabajo
 
 Jarvis puede trabajar en cualquier carpeta. Se elige en la franja superior de la interfaz ampliada, que recuerda las últimas. Al volver a una, continúa su última conversación, si la cuenta en uso la conserva; la pantalla no recupera lo ya dicho. La voz y el carácter son de Jarvis, así que no dependen de la carpeta; el `CLAUDE.md` y los hooks que haya en ella también se aplican, por lo que conviene abrir solo carpetas de confianza.

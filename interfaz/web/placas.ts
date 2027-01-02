@@ -6,7 +6,7 @@
  * fina con nodos al borde proyectado de cada apartado. Con el aviso a la vista, la figura baja hasta la base y un lienzo dibuja
  * el haz que sube desde ella hasta el aviso. A los lados de la figura aparecen las cápsulas de capsula.ts.
  *
- * La columna de la izquierda, tan ancha como el 84 % de la derecha más su escalón, se deja libre.
+ * La columna de la izquierda es del explorador, con el marco de Conversación en espejo.
  *
  * Todo se calcula con las posiciones reales y solo cuando cambia algún tamaño.
  */
@@ -28,6 +28,7 @@ const nucleo = document.querySelector<HTMLElement>("#nucleo")!;
 const centro = app.querySelector<HTMLElement>(".centro")!;
 const franja = app.querySelector<HTMLElement>(".franja")!;
 const archivos = app.querySelector<HTMLElement>("[data-placa=archivos]")!;
+const explorador = app.querySelector<HTMLElement>("[data-placa=explorador]")!;
 const lugar = document.querySelector<HTMLElement>("#lugar-aviso")!;
 const aviso = document.querySelector<HTMLElement>("#aviso")!;
 const piezas = [...app.querySelectorAll<HTMLElement>("[data-placa]")];
@@ -48,7 +49,7 @@ const enlaces = crearSvg("enlaces");
 app.prepend(comunes, enlaces);
 
 type Marco = { frente: SVGSVGElement; trasera: SVGSVGElement; cantos: HTMLElement[]; ancla: HTMLElement };
-const LADOS: Record<string, number> = { chat: 15, archivos: 16, aviso: 8 };
+const LADOS: Record<string, number> = { explorador: 15, chat: 15, archivos: 16, aviso: 8 };
 const marcos = new Map<HTMLElement, Marco>(piezas.map(el => {
   const trasera = crearSvg("forma trasera"), frente = crearSvg("forma");
   // tantos cantos como lados tiene su contorno
@@ -80,8 +81,8 @@ const circulo = ([x, y]: Punto, r: number, clase: string) => `<circle class="${c
 const reflejo = (w: number, si: boolean) => (puntos: Punto[]) => puntos.map(([x, y]): Punto => [si ? w - x : x, y]);
 type Reflejo = ReturnType<typeof reflejo>;
 
-/** Marco grande (Conversación): línea clara con chaflanes, escalones y nodos, barra de trama y cuadrícula tenue. */
-function marcoGrande(w: number, h: number, R: Reflejo): Forma {
+/** Marco grande (Conversación y el explorador): línea clara con chaflanes, escalones y nodos, barra de trama y cuadrícula tenue. */
+function marcoGrande(w: number, h: number, R: Reflejo, nombre: string): Forma {
   const C = limitar(24, Math.min(w * .1, h * .14), 45); // chaflán del lado de la figura
   const E = 10; // alto de los escalones y fondo del entrante
   const D = limitar(14, h * .07, 34), F = 12; // chaflanes de abajo: el exterior y el de la figura
@@ -107,8 +108,8 @@ function marcoGrande(w: number, h: number, R: Reflejo): Forma {
 
   return {
     vertices,
-    dibujo: `<pattern id="reja-chat" width="22" height="22" patternUnits="userSpaceOnUse"><path class="reja" d="M22 0H0V22"/></pattern>`
-      + fondo(contorno) + `<path class="cuadricula" style="fill:url(#reja-chat)" d="${contorno}"/>`
+    dibujo: `<pattern id="reja-${nombre}" width="22" height="22" patternUnits="userSpaceOnUse"><path class="reja" d="M22 0H0V22"/></pattern>`
+      + fondo(contorno) + `<path class="cuadricula" style="fill:url(#reja-${nombre})" d="${contorno}"/>`
       + ruta(contorno, "resplandor") + ruta(contorno, "contorno")
       + (x1 - x0 >= 60 ? ruta(diagonales, "trama") + ruta(verticales, "trama viva") + puntos : "")
       + `<path class="claro" d="${rectangulos}"/>` + nodos,
@@ -173,7 +174,7 @@ function enmarcar(el: HTMLElement, { frente, trasera, cantos, ancla }: Marco) {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return;
   const reflejado = el.hasAttribute("data-der"), R = reflejo(w, reflejado);
-  const { vertices, dibujo } = el === aviso ? marcoAviso(w, h) : el === archivos ? marcoPequeno(w, h, R) : marcoGrande(w, h, R);
+  const { vertices, dibujo } = el === aviso ? marcoAviso(w, h) : el === archivos ? marcoPequeno(w, h, R) : marcoGrande(w, h, R, el.dataset.placa!);
   frente.innerHTML = dibujo;
   trasera.innerHTML = ruta(trazo(vertices) + "Z", "borde");
   ponerCantos(cantos, vertices);
@@ -200,13 +201,13 @@ const limitar = (a: number, x: number, b: number) => Math.max(a, Math.min(b, x))
 /** El radio del arco con sitio de sobra: el de sus líneas y los huecos se calculan con él. */
 const radio = (medio: number) => medio * .87 * 1.24;
 /**
- * Hasta dónde se puede llegar a cada lado: la columna libre de la izquierda y, a la derecha, lo que se ve de Conversación
+ * Hasta dónde se puede llegar a cada lado: lo que se ve del explorador a la izquierda y, a la derecha, de Conversación
  * («derecha») y de Archivos («arriba»), que sobresale. El giro los acerca a la figura, con su marco, más que su sitio en la página.
  */
 function margenes() {
-  const columna = sitio(charla), escalon = Math.max(0, -archivos.offsetLeft), origen = app.getBoundingClientRect().x;
+  const origen = app.getBoundingClientRect().x;
   const borde = (el: Element) => el.getBoundingClientRect().x - origen - 8;
-  return { izquierda: app.clientWidth - columna.x - columna.w + columna.w * .84 + escalon, derecha: borde(charla.querySelector(".chat")!), arriba: borde(archivos) };
+  return { izquierda: explorador.getBoundingClientRect().right - origen + 8, derecha: borde(charla.querySelector(".chat")!), arriba: borde(archivos) };
 }
 /** La letra del rótulo de las cápsulas, como en estilos.css, y la mitad de lo que ocupa de ancho cada una. */
 function medidasCapsula(medio: number) {

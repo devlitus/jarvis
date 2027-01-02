@@ -17,6 +17,8 @@
  * POST /mcp         herramientas del escritorio, para Claude (escritorio.ts)
  * POST /mcp/sandbox ejecución en un contenedor desechable, para Claude (sandbox.ts)
  * POST /sesion      abre el inicio de sesión de Claude, si falta en la cuenta activa (cuentas.ts)
+ * POST /explorador/{listar,abrir,adjuntar,carpeta,renombrar,copiar,mover,borrar}  el explorador de la carpeta de trabajo
+ *                   (explorador.ts): {"raiz": "...", "ruta": "..."}, con rutas relativas a ella
  * GET  /figura      figura del escritorio; /panel, lo que muestra a su lado; /haz, la luz que los une
  *
  * Instalado, mientras falte algo por descargar (preparacion.ts), la página es otra y solo se atiende esto:
@@ -37,6 +39,7 @@ import { AGENTES, INDICACIONES_AGENTES, INDICACIONES_AGENTES_ZONA, MAXIMO_AGENTE
 import { Carpetas, DATOS, elegirCarpeta, esAmplia } from "./carpetas.ts";
 import * as cuentas from "./cuentas.ts";
 import * as escritorio from "./escritorio.ts";
+import * as explorador from "./explorador.ts";
 import { avisoLimite } from "./limite.ts";
 import { describir, prepararMcp, separar, SERVIDORES, type Servidor } from "./mcp.ts";
 import { Memoria } from "./memoria.ts";
@@ -942,6 +945,7 @@ const WEB: Record<string, [string, string]> = {
   "/placas.ts": ["placas.ts", "text/javascript"],
   "/ficha.ts": ["ficha.ts", "text/javascript"],
   "/archivos.ts": ["archivos.ts", "text/javascript"],
+  "/explorador.ts": ["explorador.ts", "text/javascript"],
   "/anillo.ts": ["anillo.ts", "text/javascript"],
   "/escena.ts": ["escena.ts", "text/javascript"],
   "/hologramas.ts": ["hologramas.ts", "text/javascript"],
@@ -1022,6 +1026,8 @@ const servidor = createServer(async (req, res) => {
       if (Number(req.headers["content-length"]) > MAXIMO_BYTES) return responder(res, 413, { error: "Pasa de 20 MB" });
       return responder(res, 200, adjuntos.guardar(decodeURIComponent(String(req.headers["x-nombre"] ?? "")), await cuerpo(req, MAXIMO_BYTES)));
     }
+    if (ruta.startsWith("/explorador/")) // con muchos elementos seleccionados, la petición es larga
+      return responder(res, 200, await explorador.atender(ruta.slice(12), JSON.parse((await cuerpo(req, 2_000_000)).toString()), carpetas.actual, adjuntos));
     const datos = JSON.parse((await cuerpo(req, 100_000)).toString() || "{}");
     if (ruta === "/mensaje") {
       const texto = String(datos.texto ?? "").trim();

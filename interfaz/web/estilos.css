@@ -219,6 +219,60 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 .app .escribir input { flex: 1; min-width: 0; padding: 8px 10px; border: 0; background: #03101a; box-shadow: inset 0 2px 6px #000, 0 0 0 1px var(--linea); }
 .app .escribir input::placeholder { color: var(--suave); }
 
+/* Explorador de la carpeta de trabajo (explorador.ts) y su menú */
+.app .explorador { container-type: inline-size; }
+.app :is(.explorador, .menu-explorador) [hidden], .app .menu-explorador[hidden] { display: none; }
+.app :is(.explorador, .menu-explorador) svg:not(.forma) { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.app .icono { display: flex; font-style: normal; }
+.app .explorador button, .app .menu-explorador button { border: 0; background: none; }
+.app .explorador button:disabled, .app .menu-explorador button:disabled { opacity: .35; cursor: default; }
+.app .explorador button:hover:not(:disabled) { background: var(--velo); }
+.app .migas { flex: none; display: flex; align-items: center; gap: .1em .2em; margin-bottom: .5em; overflow: hidden; white-space: nowrap; color: var(--suave); }
+.app .migas i { font-style: normal; }
+.app .migas button { flex: none; max-width: 14em; overflow: hidden; text-overflow: ellipsis; padding: .1em .25em; color: var(--suave); }
+.app .migas button[aria-current] { color: var(--texto); border-bottom: 1px solid var(--luz); }
+.app .busqueda { flex: none; display: flex; gap: .6em; margin-bottom: .5em; }
+.app .busqueda button { display: grid; place-items: center; padding: .35em .6em; color: var(--luz); box-shadow: 0 0 0 1px var(--linea); }
+.app .busqueda input { flex: 1; min-width: 0; width: 100%; padding: .3em .6em; border: 0; background: #03101a; box-shadow: 0 0 0 1px var(--linea); }
+.app .busqueda input::placeholder { color: var(--suave); }
+.app .barra { flex: none; display: flex; align-items: center; gap: .1em; padding: .15em 0; border-block: 1px solid rgba(134, 214, 255, .18); }
+.app .barra button { display: grid; place-items: center; padding: .35em .45em; color: var(--luz); }
+.app .barra button.aparte { margin-left: auto; }
+.app .pegar, .app .confirma { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: .5em; padding: .4em .5em; background: rgba(143, 220, 255, .12); box-shadow: inset 2px 0 var(--luz); }
+.app .pegar { margin-top: .4em; }
+.app .pegar span, .app .confirma p { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; max-height: 4.5em; overflow: hidden auto; }
+.app .explorador :is(.pegar, .confirma) button { padding: .2em .9em; box-shadow: 0 0 0 1px var(--linea); }
+.app .confirma { margin-top: .4em; justify-content: flex-end; background: rgba(255, 189, 92, .12); box-shadow: inset 2px 0 var(--aviso); }
+.app .explorador .confirma .si { color: var(--aviso); box-shadow: 0 0 0 1px var(--aviso); }
+.app .cabecera, .app .lista li { display: grid; grid-template-columns: 1.3em minmax(0, 1fr) 4.1em 4.2em; gap: .4em; align-items: center; padding: 0 .3em; }
+.app .cabecera { flex: none; margin-top: .4em; color: var(--suave); font-size: .84em; }
+.app .cabecera span:nth-child(3), .app .lista li small:nth-of-type(1) { text-align: right; }
+.app .lista { flex: 1 1 0; min-height: 0; overflow: hidden auto; user-select: none; }
+.app .lista:empty::after { content: attr(data-vacio); display: block; padding: .6em .4em; color: var(--suave); font-size: .9em; }
+.app .lista li { min-height: 2.05em; border-left: 2px solid transparent; cursor: default; }
+.app .lista li:hover { background: rgba(143, 220, 255, .07); }
+.app .lista li[aria-selected=true] { background: rgba(143, 220, 255, .18); border-color: var(--luz); }
+.app .lista:focus-visible li.cursor { outline: 1px solid var(--luz); outline-offset: -1px; }
+.app .lista li .icono { color: var(--luz); }
+.app .lista li.carpeta .icono svg { fill: rgba(143, 220, 255, .2); }
+.app .lista li.fuera { color: var(--suave); }
+.app .lista li.fuera .icono { color: var(--aviso); }
+.app .lista b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.app .lista input { min-width: 0; width: 100%; padding: 0 .25em; border: 0; background: #03101a; box-shadow: 0 0 0 1px var(--luz); user-select: text; }
+.app .lista small { color: var(--suave); font-size: .86em; white-space: nowrap; overflow: hidden; }
+.app .motivo { flex: none; max-height: 4.5em; overflow: hidden auto; color: var(--aviso); font-size: .9em; overflow-wrap: anywhere; }
+.app .estado-lista { flex: none; padding-top: .4em; color: var(--suave); font-size: .84em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 300px) {
+  .app .cabecera, .app .lista li { grid-template-columns: 1.3em minmax(0, 1fr) 4.4em; }
+  .app .explorador .fecha { display: none; }
+  .app .barra button { padding-inline: .2em; }
+}
+.app .menu-explorador { position: absolute; z-index: 6; min-width: 13em; padding: .3em 0; background: #081f30; box-shadow: 0 0 0 1px var(--luz), 0 12px 30px #000; }
+.app .menu-explorador button { display: flex; width: 100%; gap: .7em; align-items: center; padding: .3em 1em; text-align: left; white-space: nowrap; }
+.app .menu-explorador button .icono { color: var(--luz); }
+.app .menu-explorador button:is(:hover, :focus-visible):not(:disabled) { background: var(--velo); outline: 0; }
+.app .menu-explorador button.aparte { border-top: 1px solid var(--linea); }
+
 /* Aviso: lo mismo que el panel del escritorio, proyectado desde la figura */
 .app #aviso { flex: 0 1 auto; max-height: 100%; }
 .app #aviso.pide { --tono: var(--aviso); }
@@ -253,6 +307,9 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .charla, .app .pieza, .app .dentro, .app .lugar-aviso { transform-style: preserve-3d; }
   .app .pieza[data-placa=archivos] { transform: translateZ(-85px) rotateY(-21deg); }
   .app .pieza[data-placa=chat] { transform: translateZ(-15px) rotateY(-17deg); }
+  /* El explorador ocupa la columna izquierda, con el ancho y el giro de Conversación, en espejo. */
+  .app .explorador { position: absolute; left: var(--margen); width: var(--ancho); --arriba: max(8.5vh, calc(1vh + 2.75em + 14px)); top: var(--arriba); height: calc(91.5vh - var(--arriba)); transform: translateZ(-15px) rotateY(17deg); }
+  .app .menu-explorador { font-size: .92em; }
   /* Los contenedores no reciben clics: su plano taparía la mitad que se hunde al girar. */
   .app .charla, .app .pieza, .app .dentro { pointer-events: none; }
   .app .dentro > * { pointer-events: auto; }
@@ -337,6 +394,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 
   /* El contenido, por dentro de los escalones, la trama y las muescas de cada marco */
   .app .chat .dentro { padding: calc(12px + 1em) max(20px, 1.3em) calc(10px + .7em) max(16px, 1.1em); }
+  .app .explorador .dentro { padding: calc(12px + 1em) max(16px, 1.1em) calc(10px + .7em) max(20px, 1.3em); }
   .arrastrando .app .archivos { --tono: #d4f2ff; }
   .arrastrando .app .archivos .fondo { fill: #1c4a68; }
 }
@@ -344,6 +402,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
 @media (min-width: 1081px) and (max-width: 2200px) {
   .app { --ancho: clamp(220px, 17.5vw, 400px); --escalon: 2.4vw; --margen: 1.8vw; --fondo-placa: 28px; --flota: 8px; --flota-titulo: 16px; }
   .app .charla { --arriba: max(5vh, calc(1vh + 2.75em + 14px)); height: calc(95vh - var(--arriba)); gap: 1.6em; }
+  .app .explorador { --arriba: max(5vh, calc(1vh + 2.75em + 14px)); height: calc(95vh - var(--arriba)); }
   .app .dentro { padding: .8em 1.15em 1em; }
 }
 
@@ -352,6 +411,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app .cambio pre span { width: auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .app .dentro { padding-inline: .9em; }
   .app .chat .dentro { padding-inline: 14px 18px; } /* columna estrecha: lo justo para no pisar el entrante */
+  .app .explorador .dentro { padding-inline: 18px 14px; }
   .app .capsula p { font-size: 11px; } /* como en placas.ts */
   .app .consumo { gap: .4em; }
   .app .franja { gap: 1em; }
@@ -386,7 +446,7 @@ h2 { font: 300 15px/1.3 var(--titular); color: var(--suave); }
   .app { display: grid; padding: 0 28px; grid-template: "franja" auto "centro" minmax(0, 1fr) "charla" 33dvh / minmax(0, 1fr); }
   .app .franja { grid-area: franja; flex-wrap: wrap; gap: 2px 20px; margin: 0 -28px; padding: 5px 28px; font-size: 13px; }
   .app .charla { padding: 10px 0 16px; }
-  .app .pieza:not(#aviso) > .forma, .app .enlaces, .app .chat h2 { display: none; }
+  .app .pieza:not(#aviso) > .forma, .app .enlaces, .app .chat h2, .app .explorador, .app .menu-explorador { display: none; }
   /* Sin sitio para dos mitades: el espacio de los archivos solo aparece cuando hace falta */
   .app .charla { display: flex; }
   .app .charla > * { flex: 1; }

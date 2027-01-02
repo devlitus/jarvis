@@ -33,6 +33,23 @@
 
   <!-- Cada «pieza» lleva un marco, que traza placas.ts; su contenido va en «dentro». «data-der» marca las que están a la derecha
        de la figura y «data-ancla», la altura a la que llega su línea. -->
+  <!-- La columna izquierda: la carpeta de trabajo (explorador.ts). -->
+  <section class="pieza explorador" id="explorador" data-placa="explorador" data-ancla=".82" aria-labelledby="titulo-explorador"><div class="dentro">
+    <h2 id="titulo-explorador">Explorador</h2>
+    <nav class="migas" aria-label="Ruta"></nav>
+    <div class="busqueda">
+      <button type="button" class="subir" title="Subir un nivel" aria-label="Subir un nivel"></button>
+      <input type="search" placeholder="Filtrar por nombre" aria-label="Filtrar esta carpeta por nombre" autocomplete="off">
+    </div>
+    <div class="barra" role="toolbar" aria-label="Acciones"></div>
+    <p class="pegar" hidden><span></span><button type="button" class="si">Pegar aquí</button><button type="button" class="no">Cancelar</button></p>
+    <div class="cabecera" aria-hidden="true"><span></span><span>Nombre</span><span>Tamaño</span><span class="fecha">Fecha</span></div>
+    <ul class="lista" role="listbox" aria-multiselectable="true" aria-label="Archivos y carpetas" tabindex="0"></ul>
+    <p class="motivo" role="alert" hidden></p>
+    <div class="confirma" role="alertdialog" aria-label="Confirmación" hidden><p></p><button type="button" class="no">Cancelar</button><button type="button" class="si"></button></div>
+    <p class="estado-lista" role="status"></p>
+  </div></section>
+
   <section class="centro">
     <div class="nucleo" id="nucleo"></div>
     <ul class="hologramas" id="hologramas" aria-label="Subagentes en marcha"></ul>
