@@ -59,8 +59,8 @@ function pintar(real: number) {
     centro: [0, 0],
     escala: [radio / lienzo.clientWidth * 2, radio / lienzo.clientHeight * 2],
     px: Math.max(.5, radio * dpr / 145),
-    inclinacion: 0,
-    giro: 0,
+    inclinacion: .52,
+    vaiven: 1,
   }, pFinal, ["tex", "brillo", "cerca", "ancha"]);
 }
 /** Entre un fotograma y otro no se pide nada al navegador: en reposo son 12 por segundo, sea cual sea el monitor. */

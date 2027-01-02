@@ -143,8 +143,8 @@ export const quieto = matchMedia("(prefers-reduced-motion: reduce)");
 export const mezcla = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export type Programa = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
-/** Dónde se dibuja, en coordenadas del lienzo (de -1 a 1), y cuánto se inclina y gira además de su propio vaivén. */
-export type Encuadre = { centro: number[]; escala: number[]; px: number; inclinacion: number; giro: number };
+/** Dónde se dibuja, en coordenadas del lienzo (de -1 a 1), cuánto se inclina (0, de frente) y la amplitud de su vaivén, de 0 a 1. */
+export type Encuadre = { centro: number[]; escala: number[]; px: number; inclinacion: number; vaiven: number };
 /** Lo que el anillo representa. «nivel» es el volumen real, de 0 a 1; «uso», el porcentaje consumido; «agentes», los subagentes. */
 export type Situacion = { estado: Estado; nivel: number; uso: number; agentes: number };
 /** La luz de un subagente. «destello», lo que le queda para despedirse. */
@@ -303,7 +303,7 @@ export class Anillo {
   #comunes({ p, u }: Programa, d: Encuadre) {
     const gl = this.#gl, t = this.#tiempo;
     // Giros alrededor de los tres ejes, en este orden: z, y, x.
-    const [a, b, c, d1, e, f] = [.52 + .16 * Math.sin(t * .31) + d.inclinacion, .55 * Math.sin(t * .42 + .6) + d.giro, t * .06].flatMap(g => [Math.cos(g), Math.sin(g)]);
+    const [a, b, c, d1, e, f] = [d.inclinacion + d.vaiven * .16 * Math.sin(t * .31), d.vaiven * .55 * Math.sin(t * .42 + .6), t * .06].flatMap(g => [Math.cos(g), Math.sin(g)]);
     gl.useProgram(p);
     gl.uniform1f(u.t, t); gl.uniform1f(u.niv, this.#nivel); gl.uniform1f(u.cabeza, this.#cabeza); gl.uniform1f(u.fase, this.#fase);
     gl.uniform3fv(u.tono, this.#tono); gl.uniform2fv(u.centro, d.centro); gl.uniform2fv(u.escala, d.escala); gl.uniform1f(u.px, d.px);
