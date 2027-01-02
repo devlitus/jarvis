@@ -25,7 +25,7 @@ function enSerie<T>(hacer: () => Promise<T>) {
 }
 const valida = (e: any): e is Borrado => ["id", "nombre", "original", "destino"].every(k => typeof e?.[k] === "string") && typeof e.fecha === "number";
 /** Si no existe o no se entiende, vacío. Si no se puede leer, falla: así no se reescribe encima. */
-async function leer(registro: string): Promise<Borrado[]> {
+export async function leer(registro: string): Promise<Borrado[]> {
   try {
     const datos: unknown = JSON.parse(await readFile(registro, "utf8"));
     return Array.isArray(datos) ? datos.filter(valida) : [];

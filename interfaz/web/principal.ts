@@ -3,7 +3,7 @@ import { hayArchivos, resolverArchivos, tomarArchivos } from "./archivos.ts";
 import { lineasDe, tituloDe, type Permiso } from "./cambio.ts";
 import { animarCapsulas, mostrarSandbox } from "./capsula.ts";
 import { animar, escena } from "./escena.ts";
-import { mostrarExplorador, refrescar as refrescarExplorador } from "./explorador.ts";
+import { mostrarExplorador, refrescar as refrescarExplorador, seguir as seguirExplorador } from "./explorador.ts";
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
 import { devolver, listo, nombreDelSistema, preparar, tomar } from "./microfono.ts";
@@ -285,6 +285,7 @@ eventos.onmessage = m => {
   if (e.tipo === "uso") { uso = e.uso; pintarPiezas(); publicar(); }
   if (e.tipo === "agentes") { escena.agentes = e.numero; mostrarAgentes(e.lista ?? []); publicar(); }
   if (e.tipo === "sandbox") mostrarSandbox(e.usos);
+  if (e.tipo === "explorador") seguirExplorador(e);
   if (e.tipo === "aviso") { anotar("aviso", e.texto); avisarFuera(e.texto, e.breve); }
   if (e.tipo === "cuenta") anotar("aviso", e.texto);
   if (e.tipo === "sesion") { sesion = e.sesion; pintarPiezas(); publicar(); }

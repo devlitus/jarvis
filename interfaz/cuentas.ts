@@ -18,6 +18,8 @@ import { DATOS } from "./carpetas.ts";
 const ESTADO = process.env.JARVIS_CONMUTADOR || join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "ClaudeAccountSwitcher", "v2", "state.json");
 const COMUN = join(homedir(), ".claude");
 const PROPIAS = resolve(DATOS, "cuentas");
+/** Las carpetas de configuración de Claude Code. */
+export const CONFIGURACION = [COMUN, PROPIAS];
 const ULTIMA = join(PROPIAS, "ultima"); // para no cambiar de cuenta si al arrancar no se puede leer la del conmutador
 /** Carpeta de configuración de cada cuenta; la primera, sin carpeta, usa la predeterminada. */
 const CUENTAS: Record<string, string | undefined> = { dev: undefined, jcpm: join(PROPIAS, "jcpm") };

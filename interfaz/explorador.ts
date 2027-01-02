@@ -4,6 +4,9 @@
  * La página envía rutas relativas, y la raíz que está mostrando. Nada sale de ella, ni por enlaces; nunca se sobrescribe, y
  * borrar es siempre mandar a la papelera de Windows: si algo no cabe en ella o su unidad no la tiene, no se borra. Lo que se
  * borra aquí queda anotado para poder restaurarlo (papelera.ts).
+ *
+ * Claude lo maneja con la herramienta «explorador» (escritorio.ts), que acaba en «manejar», con las mismas comprobaciones que la
+ * página. Qué se consulta lo decide mcp.ts, que lee las peticiones con «leerEntrada»: la misma lectura que se usa aquí.
  */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -11,6 +14,7 @@ import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, sep } from "node:path";
 import { MAXIMO_BYTES, Rechazo, type Adjuntos } from "./adjuntos.ts";
+import { ACCIONES_EXPLORADOR, DOCUMENTOS } from "./escritorio.ts";
 import * as papelera from "./papelera.ts";
 
 export const MAXIMO_ELEMENTOS = 2000;
@@ -31,6 +35,38 @@ function partesDe(relativa: unknown) {
 function dentro(ruta: string, de: string) {
   const a = ruta.toLowerCase(), b = de.toLowerCase().replace(/\\+$/, "");
   return a === b || a.startsWith(b + sep);
+}
+/**
+ * Una ruta tal como la escribe Claude, pasada a relativa con «/»: admite absolutas de dentro de la raíz, barras finales y «.»
+ * como raíz. Lo demás pasa por las mismas reglas que las de la página; «~» es un nombre como otro cualquiera.
+ */
+export function relativaDe(texto: string, raiz: string) {
+  let t = texto;
+  if (/^([a-z]:[\\/]|[\\/]{2})/i.test(t)) {
+    const limpia = (r: string) => r.replaceAll("/", "\\").replace(/\\+$/, "");
+    const absoluta = limpia(t), base = limpia(raiz);
+    if (!dentro(absoluta, base)) throw new Rechazo(FUERA);
+    t = absoluta.slice(base.length + 1);
+  }
+  t = t.replace(/(?<=[^\\/])[\\/]+$/, ""); // una barra sola sigue sin valer
+  return t === "." ? "" : partesDe(t).join("/");
+}
+export type Peticion = { accion: typeof ACCIONES_EXPLORADOR[number]; ruta: string; elementos: string[]; destino: string; nombre: string };
+/** La petición de la herramienta «explorador», con las rutas ya normalizadas. Lo que no se entienda, no pasa. */
+export function leerEntrada(entrada: any, raiz: string): Peticion {
+  const mal = () => new Rechazo("Petición no válida");
+  if (!entrada || typeof entrada !== "object") throw mal();
+  const { accion, ruta = "", elementos = [], destino, nombre = "" } = entrada;
+  if (!ACCIONES_EXPLORADOR.includes(accion)) throw new Rechazo("Acción desconocida");
+  if (typeof ruta !== "string" || typeof nombre !== "string" || destino !== undefined && typeof destino !== "string") throw mal();
+  if (!Array.isArray(elementos) || elementos.length > MAXIMO_ELEMENTOS || !elementos.every(e => typeof e === "string")) throw mal();
+  const traslada = accion === "copiar" || accion === "mover";
+  if (traslada && destino === undefined) throw new Rechazo("Falta el destino");
+  if ((accion === "crear_carpeta" || accion === "crear_archivo" || accion === "renombrar") && !nombreValido(nombre)) throw new Rechazo("Ese nombre no es válido en Windows");
+  return {
+    accion, nombre, ruta: relativaDe(ruta, raiz), destino: traslada ? relativaDe(destino!, raiz) : "",
+    elementos: accion === "restaurar" ? elementos : elementos.map(e => relativaDe(e, raiz)), // al restaurar son identificadores
+  };
 }
 /** La carpeta real, resueltos los enlaces, si sigue dentro de la raíz. */
 async function carpetaReal(raiz: string, relativa: unknown) {
@@ -171,16 +207,19 @@ export async function porElemento<E extends { nombre: string }>(origenes: E[], h
   }
   return { hechos, errores, avisos };
 }
-export function copiar(raiz: string, rutas: unknown, destino: unknown) {
+/** «creado» recibe el nombre con el que queda cada uno en el destino. */
+export function copiar(raiz: string, rutas: unknown, destino: unknown, creado?: (nombre: string) => void) {
   return trasladar(raiz, rutas, destino, async ({ ruta, padre, nombre, info }, carpeta) => {
     if (info.isSymbolicLink()) throw new Rechazo("Es un enlace: no se copia");
     const misma = padre.toLowerCase() === carpeta.toLowerCase();
-    const enlaces = await duplicar(ruta, join(carpeta, misma ? await nombreLibre(carpeta, nombre, info.isDirectory()) : nombre));
+    const final = misma ? await nombreLibre(carpeta, nombre, info.isDirectory()) : nombre;
+    const enlaces = await duplicar(ruta, join(carpeta, final));
+    creado?.(final);
     if (enlaces) return `copiado sin ${enlaces === 1 ? "un enlace" : `${enlaces} enlaces`} que contiene`;
   });
 }
 /** «cambiar» y «retirar» se sustituyen en las pruebas, para simular otro volumen y fallos a medias. */
-export function mover(raiz: string, rutas: unknown, destino: unknown, cambiar = rename, retirar = borrarRutas) {
+export function mover(raiz: string, rutas: unknown, destino: unknown, cambiar = rename, retirar = borrarRutas, creado?: (nombre: string) => void) {
   return trasladar(raiz, rutas, destino, async ({ ruta, padre, nombre, info }, carpeta) => {
     if (padre.toLowerCase() === carpeta.toLowerCase()) throw new Rechazo("Ya está en esa carpeta");
     const final = join(carpeta, nombre);
@@ -191,9 +230,12 @@ export function mover(raiz: string, rutas: unknown, destino: unknown, cambiar = 
       // A otro volumen: primero la copia entera, y solo entonces el original, a la papelera.
       if (info.isSymbolicLink() || (await medir(ruta)).enlaces) throw new Rechazo("Contiene enlaces: no se puede mover a otro volumen");
       await duplicar(ruta, final);
+      creado?.(nombre);
       const [fallo] = await retirar([ruta]).then(r => r.map(x => x.error), f => [motivo(f)]);
       if (fallo) return `copiado, pero el original sigue en su sitio (${fallo})`;
+      return;
     }
+    creado?.(nombre);
   });
 }
 
@@ -370,6 +412,143 @@ export async function adjuntar(raiz: string, relativa: unknown, adjuntos: Adjunt
   const { nombre, real, tamano } = await archivo(raiz, relativa);
   if (tamano > MAXIMO_BYTES) throw new Rechazo("Pasa de 20 MB");
   return adjuntos.guardar(nombre, await readFile(real));
+}
+
+/* ---------- Manejo por Claude ---------- */
+/** Lo que el panel debe enseñar: la carpeta, relativa; lo elegido en ella, y las rutas de lo que se acaba de borrar. */
+export type Vista = { raiz: string; ruta: string; elegidos: string[]; borrados?: string[] };
+const MAXIMO_CONTADOS = 200;
+const padreDe = (r: string) => r.split("/").slice(0, -1).join("/");
+const nombreDe = (r: string) => r.split("/").at(-1)!;
+/** La ruta con las mayúsculas que tiene en el disco: el panel compara los nombres tal cual. Ya debe estar comprobada. */
+async function comoEsta(raiz: string, relativa: string) {
+  const reales: string[] = [];
+  for (const parte of relativa ? relativa.split("/") : []) {
+    const nombres = await readdir(join(raiz, ...reales)).catch(() => [] as string[]);
+    reales.push(nombres.find(n => n === parte) ?? nombres.find(n => n.toLowerCase() === parte.toLowerCase()) ?? parte);
+  }
+  return reales.join("/");
+}
+/** Si no se ha hecho nada y hay motivos, es un error. */
+function contar(que: string, { hechos, errores, avisos }: { hechos: number; errores: string[]; avisos: string[] }) {
+  if (!hechos && errores.length) throw new Rechazo(errores.join(" · "));
+  return [`${que}: ${hechos}.`, errores.length && `Errores: ${errores.join(" · ")}`, avisos.length && `Avisos: ${avisos.join(" · ")}`].filter(Boolean).join("\n");
+}
+/** Entra en una carpeta, o en la de un archivo y lo elige, y cuenta lo que hay. */
+async function mostrar(raiz: string, ruta: string, pedidos: string[], seguir: (vista: Vista) => void) {
+  let carpeta = ruta, suyo: string | undefined;
+  if (ruta) {
+    const { ruta: completa, info } = await elemento(raiz, ruta);
+    const esCarpeta = info.isSymbolicLink() ? await stat(completa).then(s => s.isDirectory(), () => false) : info.isDirectory();
+    if (!esCarpeta) [carpeta, suyo] = [padreDe(ruta), nombreDe(ruta)];
+  }
+  const { elementos, total } = await listar(raiz, carpeta);
+  carpeta = await comoEsta(raiz, carpeta);
+  const elegidos = new Set<string>(), faltan: string[] = [];
+  for (const pedido of [...suyo === undefined ? [] : [suyo], ...pedidos]) {
+    // Un nombre suelto es de la carpeta que se muestra; una ruta, solo si lleva a ella.
+    const nombre = !pedido.includes("/") || padreDe(pedido).toLowerCase() === carpeta.toLowerCase() ? nombreDe(pedido) : undefined;
+    const hallado = elementos.find(e => e.nombre === nombre) ?? elementos.find(e => e.nombre.toLowerCase() === nombre?.toLowerCase());
+    if (hallado) elegidos.add(hallado.nombre);
+    else faltan.push(pedido);
+  }
+  seguir({ raiz, ruta: carpeta, elegidos: [...elegidos] });
+  return JSON.stringify({
+    carpeta, total, elementos: elementos.slice(0, MAXIMO_CONTADOS).map(({ nombre, carpeta, tamano }) => ({ nombre, carpeta, tamano })),
+    ...faltan.length && { no_estan: faltan },
+  });
+}
+async function abrirDocumento(raiz: string, ruta: string, seguir: (vista: Vista) => void, con: (ruta: string) => Promise<unknown>) {
+  if (!ruta) return mostrar(raiz, ruta, [], seguir);
+  const { ruta: completa, info } = await elemento(raiz, ruta);
+  if (info.isDirectory() || info.isSymbolicLink() && await stat(completa).then(s => s.isDirectory(), () => false)) return mostrar(raiz, ruta, [], seguir);
+  const vetado = () => new Rechazo("Ese tipo puede ejecutar algo: que lo abra el usuario con doble clic en el explorador");
+  const admitido = (r: string) => DOCUMENTOS.test(extname(r));
+  if (!admitido(completa)) throw vetado();
+  // Si es un enlace, cuenta también lo que de verdad se abre.
+  const r = await abrir(raiz, ruta, false, async real => { if (!admitido(real)) throw vetado(); await con(real); });
+  if (r.confirmar) throw vetado();
+  const final = await comoEsta(raiz, ruta);
+  seguir({ raiz, ruta: padreDe(final), elegidos: [nombreDe(final)] });
+  return `Abierto: «${nombreDe(final)}».`;
+}
+/** Se elige antes lo que se va a borrar, para que se vea; al terminar se avisa de lo que se ha ido. */
+async function borrarViendo(raiz: string, elementos: string[], seguir: (vista: Vista) => void, registro: string, reciclar: typeof borrarRutas) {
+  const halladas: string[] = [];
+  for (const r of lista(elementos) as string[]) {
+    await elemento(raiz, r); // si alguno no vale, no se toca ni la selección
+    halladas.push(await comoEsta(raiz, r));
+  }
+  const rutas = [...new Set(halladas)], carpeta = padreDe(rutas[0]), suyas = rutas.filter(r => padreDe(r) === carpeta);
+  seguir({ raiz, ruta: carpeta, elegidos: suyas.map(nombreDe) });
+  const resultado = await borrar(raiz, rutas, registro, reciclar), { borrados } = resultado;
+  if (borrados.length) seguir({ raiz, ruta: carpeta, elegidos: suyas.filter(r => !borrados.includes(r)).map(nombreDe), borrados });
+  return contar("Borrados (a la papelera)", resultado);
+}
+/** Solo lo que estaba dentro de la carpeta de trabajo. */
+async function papeleraDe(raiz: string, registro: string) {
+  const base = await realpath(raiz);
+  const suyos = (await papelera.listar(registro)).elementos.filter(e => dentro(e.lugar, base));
+  return JSON.stringify({
+    total: suyos.length, elementos: suyos.slice(0, MAXIMO_CONTADOS).map(({ id, nombre, lugar, fecha }) =>
+      ({ id, nombre, lugar: relative(base, lugar).replaceAll("\\", "/"), fecha: new Date(fecha).toISOString() })),
+  });
+}
+/** La configuración (lo que empieza por «.») la restaura el usuario desde la papelera. */
+async function restaurarDe(raiz: string, ids: string[], seguir: (vista: Vista) => void, registro: string) {
+  const base = await realpath(raiz), anotados = await papelera.leer(registro);
+  const aceptados: papelera.Borrado[] = [], errores: string[] = [];
+  for (const id of lista(ids)) {
+    const suyos = anotados.filter(e => e.id === id);
+    if (!suyos.length) errores.push("Ya no está en la lista de lo borrado");
+    else if (!suyos.every(e => dentro(e.original, base) && relative(base, e.original))) errores.push("No estaba dentro de la carpeta de trabajo");
+    else if (suyos.some(e => relative(base, e.original).split(sep).some(p => p.startsWith("."))))
+      errores.push(`«${suyos[0].nombre}»: es configuración, que lo restaure el usuario desde la papelera`);
+    else aceptados.push(...suyos);
+  }
+  if (!aceptados.length) throw new Rechazo(errores.join(" · "));
+  const resultado = await papelera.restaurar(registro, aceptados.map(e => e.id));
+  const vueltos: string[] = [];
+  for (const e of aceptados) if (await existe(e.original) && !await existe(e.destino)) vueltos.push(relative(base, e.original).replaceAll("\\", "/"));
+  if (vueltos.length) {
+    const carpeta = padreDe(vueltos[0]);
+    seguir({ raiz, ruta: carpeta, elegidos: vueltos.filter(r => padreDe(r) === carpeta).map(nombreDe) });
+  }
+  return contar("Restaurados", { ...resultado, errores: [...errores, ...resultado.errores] });
+}
+async function actuar(
+  { accion, ruta, elementos, destino, nombre }: Peticion, raiz: string, seguir: (vista: Vista) => void,
+  registro: string, reciclar: typeof borrarRutas, con: (ruta: string) => Promise<unknown>,
+) {
+  if (accion === "mostrar") return mostrar(raiz, ruta, elementos, seguir);
+  if (accion === "abrir") return abrirDocumento(raiz, ruta, seguir, con);
+  if (accion === "borrar") return borrarViendo(raiz, elementos, seguir, registro, reciclar);
+  if (accion === "papelera") return papeleraDe(raiz, registro);
+  if (accion === "restaurar") return restaurarDe(raiz, elementos, seguir, registro);
+  if (accion === "crear_carpeta" || accion === "crear_archivo") {
+    await (accion === "crear_carpeta" ? crearCarpeta : crearArchivo)(raiz, ruta, nombre);
+    seguir({ raiz, ruta: await comoEsta(raiz, ruta), elegidos: [nombre] });
+    return `${accion === "crear_carpeta" ? "Carpeta creada" : "Archivo creado"}: «${nombre}».`;
+  }
+  if (accion === "renombrar") {
+    const antes = await comoEsta(raiz, ruta);
+    await renombrar(raiz, ruta, nombre);
+    if (nombreDe(antes) === nombre) return "Ya se llama así: no he cambiado nada.";
+    seguir({ raiz, ruta: padreDe(antes), elegidos: [nombre] });
+    return `Renombrado: «${nombreDe(antes)}» es ahora «${nombre}».`;
+  }
+  const creados: string[] = [], creado = (n: string) => { creados.push(n); };
+  const resultado = accion === "copiar" ? await copiar(raiz, elementos, destino, creado) : await mover(raiz, elementos, destino, rename, reciclar, creado);
+  if (resultado.hechos) seguir({ raiz, ruta: await comoEsta(raiz, destino), elegidos: creados });
+  return contar(accion === "copiar" ? "Copiados" : "Movidos", resultado);
+}
+/** Lo que hace la herramienta «explorador»; «seguir» lleva al panel. «con» se sustituye en las pruebas. */
+export async function manejar(
+  entrada: any, raiz: string, seguir: (vista: Vista) => void,
+  registro = papelera.REGISTRO, reciclar = borrarRutas, con: (ruta: string) => Promise<unknown> = lanzar,
+): Promise<string> {
+  try { return await actuar(leerEntrada(entrada, raiz), raiz, seguir, registro, reciclar, con); }
+  catch (e) { throw new Rechazo(motivo(e)); }
 }
 
 /* ---------- Peticiones de la página ---------- */

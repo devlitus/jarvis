@@ -3,7 +3,7 @@
  * decide el servidor (explorador.ts). Las rutas son relativas a la carpeta y llevan la raíz que se está mostrando.
  */
 import { traer } from "./archivos.ts";
-import { actualizarPapelera, conectar, echar, retenerPapelera } from "./papelera.ts";
+import { actualizarPapelera, conectar, echar, retenerPapelera, type Saliente } from "./papelera.ts";
 
 type Elemento = { nombre: string; carpeta: boolean; enlace: boolean; fuera: boolean; tamano: number | null; fecha: number | null };
 type Accion = "abrir" | "charla" | "copiar" | "mover" | "renombrar" | "borrar" | "nueva" | "archivo" | "pegar";
@@ -52,6 +52,7 @@ let cursor = "", ancla = ""; // el de las flechas, y desde dónde se extiende co
 let pendiente: { accion: "copiar" | "mover"; rutas: string[] } | undefined;
 let ocupado = "", editando: (() => void) | undefined; // la edición en curso se cancela llamándola
 let alAceptar: (() => void) | undefined;
+let porElegir: { ruta: string; nombres: string[] } | undefined; // lo que Claude ha elegido, a la espera de la lista
 
 const unir = (carpeta: string, nombre: string) => carpeta ? `${carpeta}/${nombre}` : nombre;
 const visibles = () => { const t = filtro.value.trim().toLocaleLowerCase("es"); return t ? elementos.filter(e => e.nombre.toLocaleLowerCase("es").includes(t)) : elementos; };
@@ -83,6 +84,7 @@ function ir(nueva: string) {
   total = 0;
   huella = cursor = ancla = filtro.value = "";
   elegidos.clear();
+  porElegir = undefined;
   avisar();
   pintarCabecera();
   pintarLista();
@@ -105,11 +107,43 @@ export async function refrescar() {
     return pintarLista();
   }
   const nueva = JSON.stringify(r);
-  if (nueva === huella) return;
-  huella = nueva;
-  ({ elementos, total } = r);
-  for (const n of elegidos) if (!elementos.some(e => e.nombre === n)) elegidos.delete(n);
-  pintarLista();
+  if (nueva !== huella) {
+    huella = nueva;
+    ({ elementos, total } = r);
+    for (const n of elegidos) if (!elementos.some(e => e.nombre === n)) elegidos.delete(n);
+    pintarLista();
+  }
+  elegirPendiente();
+}
+/** Marca lo que Claude ha elegido, si la lista es de su carpeta. No toca el foco. */
+function elegirPendiente() {
+  if (porElegir?.ruta !== ruta) return;
+  const nombres = porElegir.nombres.filter(n => elementos.some(e => e.nombre === n));
+  porElegir = undefined;
+  if (nombres.some(n => !visibles().some(e => e.nombre === n))) { // lo oculta el filtro
+    filtro.value = "";
+    pintarLista();
+  }
+  elegidos.clear();
+  for (const n of nombres) elegidos.add(n);
+  cursor = ancla = nombres[0] ?? "";
+  marcar();
+  filaDe(cursor)?.scrollIntoView({ block: "nearest" });
+}
+/**
+ * El panel sigue lo que Claude hace con el explorador (../explorador.ts, «manejar»). Si se está escribiendo un nombre, no se
+ * interrumpe. Lo borrado vuela a la papelera como al borrarlo aquí.
+ */
+export function seguir(vista: { raiz: string; ruta: string; elegidos: string[]; borrados?: string[] }) {
+  if (vista.raiz !== raiz || editando) return;
+  // Antes de pedir la lista: después, las filas ya no están.
+  const idos = (vista.borrados ?? []).filter(r => r.split("/").slice(0, -1).join("/") === ruta).map(r => r.split("/").at(-1)!);
+  const salientes = idos.filter(n => filaDe(n)).map(saliente);
+  if (salientes.length) echar(salientes);
+  const otra = vista.ruta !== ruta;
+  if (otra) ir(vista.ruta);
+  porElegir = { ruta: vista.ruta, nombres: vista.elegidos };
+  if (!otra) refrescar();
 }
 function pintarCabecera() {
   titulo.textContent = `Explorador · ${ruta.split("/").at(-1) || nombreRaiz}`;
@@ -183,6 +217,7 @@ function puede(accion: Accion) {
 }
 /** Con «Mayús», todo desde el ancla; con «Control», se suma o se quita. */
 function elegir(nombre: string, { ctrlKey = false, shiftKey = false } = {}) {
+  porElegir = undefined; // manda lo que elige el usuario
   const lista = visibles().map(e => e.nombre);
   cursor = nombre;
   if (shiftKey && lista.includes(ancla)) {
@@ -203,6 +238,7 @@ const filaDe = (nombre: string) => [...filas.children as HTMLCollectionOf<HTMLEl
 function hacer(accion: Accion) {
   cerrarTodo();
   if (!puede(accion)) return;
+  porElegir = undefined;
   enfocar(); // las teclas siguen valiendo después de pulsar un botón
   avisar();
   const s = seleccion(), rutas = s.map(e => unir(ruta, e.nombre));
@@ -215,14 +251,16 @@ function hacer(accion: Accion) {
   else if (accion === "archivo") crear("archivo", "Archivo nuevo", ".txt");
   else preguntar(`¿Enviar ${s.length === 1 ? `«${s[0].nombre}»` : cuantos(s.length)} a la papelera?`, "Borrar", () => borrar(s, rutas));
 }
+/** De dónde sale volando una fila: hay que medirla mientras está en la lista. */
+function saliente(nombre: string): Saliente {
+  const li = filaDe(nombre)!, r = li.getBoundingClientRect(), lista = filas.getBoundingClientRect();
+  const y = Math.max(lista.top, Math.min(r.y, lista.bottom - r.height)); // si está fuera de la vista, desde el borde
+  return { nombre, icono: li.querySelector("path")?.getAttribute("d") ?? "", caja: { x: r.x, y, width: r.width, height: r.height } };
+}
 /** Lo que el servidor confirma que se ha borrado vuela de su fila a la papelera (papelera.ts). */
 async function borrar(s: Elemento[], rutas: string[]) {
   // Antes de pedirlo: al volver, las filas ya no están.
-  const salientes = s.map(({ nombre }) => {
-    const li = filaDe(nombre)!, r = li.getBoundingClientRect(), lista = filas.getBoundingClientRect();
-    const y = Math.max(lista.top, Math.min(r.y, lista.bottom - r.height)); // si está fuera de la vista, desde el borde
-    return { nombre, icono: li.querySelector("path")?.getAttribute("d") ?? "", caja: { x: r.x, y, width: r.width, height: r.height } };
-  });
+  const salientes = s.map(e => saliente(e.nombre));
   const de = raiz, soltar = retenerPapelera();
   try {
     const r = await ejecutar("borrar", { rutas }, "Enviando a la papelera…");
@@ -401,6 +439,7 @@ const filaEn = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>("li[
 filas.onclick = e => {
   if ((e.target as HTMLElement).closest("input")) return;
   cerrarDialogo();
+  porElegir = undefined;
   const li = filaEn(e);
   if (li) return elegir(li.dataset.nombre!, e);
   if (e.target !== filas) return;
@@ -414,6 +453,7 @@ filas.ondblclick = e => {
 filas.oncontextmenu = e => {
   if ((e.target as HTMLElement).closest("input")) return;
   e.preventDefault();
+  porElegir = undefined;
   let li = filaEn(e), { clientX: x, clientY: y } = e;
   if (!li && e.button !== 2) { // con la tecla de menú: junto a la fila del cursor
     li = filaDe(cursor) ?? null;
@@ -436,7 +476,7 @@ filas.onkeydown = e => {
   else if (e.key === "F2") hacer("renombrar");
   else if (e.key === "Delete") hacer("borrar");
   else if (e.key === "Backspace") subirUno();
-  else if (e.key === "a" && e.ctrlKey) { for (const n of lista) elegidos.add(n); marcar(); }
+  else if (e.key === "a" && e.ctrlKey) { porElegir = undefined; for (const n of lista) elegidos.add(n); marcar(); }
   else return;
   e.preventDefault();
 };

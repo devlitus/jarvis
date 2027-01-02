@@ -8,6 +8,8 @@
 import { existsSync, globSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, extname, join, relative, resolve } from "node:path";
+import { rutaReal } from "./cuentas.ts";
+import { leerEntrada, type Peticion } from "./explorador.ts";
 
 export type Servidor = "blender" | "comfyui" | "escritorio" | "sandbox";
 export const SERVIDORES: Record<Servidor, string> = { blender: "Blender", comfyui: "ComfyUI", escritorio: "el escritorio", sandbox: "el sandbox" };
@@ -57,7 +59,7 @@ export function prepararMcp(direccion: string, escritorio: boolean) {
 /* ---------- Qué hace cada herramienta y cuáles se consultan ---------- */
 type Entrada = Record<string, any>;
 type Accion = { titulo: string | ((e: Entrada) => string); /** Por qué se consulta; vacío si se usa sin preguntar. */ motivo?: string | ((e: Entrada, c: Contexto) => string) };
-type Contexto = { raiz: string; amplia: boolean; /** Carpeta propia de Jarvis para lo que genera ComfyUI. */ salida: string; recuperable: (ruta: string) => boolean; protegido: (ruta: string) => boolean; /** Por qué se consulta un uso del sandbox. */ sandbox: (e: Entrada) => string };
+type Contexto = { raiz: string; amplia: boolean; /** Carpeta propia de Jarvis para lo que genera ComfyUI. */ salida: string; recuperable: (ruta: string) => boolean; protegido: (ruta: string) => boolean; /** La carpeta tiene dentro algo protegido. */ conProtegidos: (carpeta: string) => boolean; /** Por qué se consulta un uso del sandbox. */ sandbox: (e: Entrada) => string };
 
 const corto = (x: unknown, maximo = 80) => { const t = String(x ?? "").replace(/\s+/g, " ").trim(); return t.length > maximo ? t.slice(0, maximo) + "…" : t; };
 const archivo = (x: unknown) => corto(basename(String(x ?? "")));
@@ -80,10 +82,60 @@ const gasta = (e: Entrada) => e.confirm_spend ? "Autoriza a gastar créditos de 
 const consulta = (titulo: string): Accion => ({ titulo });
 const CODIGO = "El código puede modificar o borrar cualquier cosa, también archivos.";
 
+/** Lo que el explorador cambia se mira con las mismas rutas que usará: cada origen, la carpeta de destino y dónde acaba cada cosa. */
+function delExplorador(e: Entrada, c: Contexto) {
+  let p: Peticion;
+  try { p = leerEntrada(e, c.raiz); } catch { return "No entiendo bien la petición al explorador."; }
+  const { accion, ruta, elementos, destino, nombre } = p;
+  if (accion === "mostrar" || accion === "abrir" || accion === "papelera" || accion === "restaurar") return "";
+  if (accion === "borrar") return "Irá a la papelera de Windows.";
+  const unir = (carpeta: string, n: string) => carpeta ? `${carpeta}/${n}` : n;
+  const nombreDe = (r: string) => r.split("/").at(-1)!, padre = ruta.split("/").slice(0, -1).join("/");
+  // «movidos» son los que dejan de estar donde estaban, o los que acaban en un sitio nuevo: si dentro hay algo protegido, se consulta.
+  let rutas: string[], movidos: string[] = [];
+  if (accion === "crear_carpeta" || accion === "crear_archivo") rutas = [ruta, unir(ruta, nombre)];
+  else if (accion === "renombrar") {
+    movidos = [ruta, unir(padre, nombre)];
+    rutas = [...movidos, padre];
+  } else if (accion === "copiar" || accion === "mover") {
+    const finales = elementos.map(r => unir(destino, nombreDe(r)));
+    movidos = accion === "mover" ? [...elementos, ...finales] : finales;
+    rutas = [...elementos, destino, ...finales];
+  } else return "Es una acción que no conozco.";
+  // Cada una tal como llega y también resuelta: un enlace o un nombre corto pueden llevar a la configuración.
+  const real = { ...c, raiz: rutaReal(c.raiz) };
+  for (const r of rutas) {
+    const completa = resolve(c.raiz, r), motivo = ajeno(completa, c) || ajeno(rutaReal(completa), real);
+    if (motivo) return motivo;
+  }
+  return movidos.some(r => c.conProtegidos(resolve(c.raiz, r))) ? "Contiene archivos que deciden los permisos de Jarvis." : "";
+}
+function tituloExplorador(e: Entrada) {
+  const texto = (x: unknown) => typeof x === "string" ? x : "";
+  const ruta = texto(e.ruta), nombre = texto(e.nombre), elementos = Array.isArray(e.elementos) ? e.elementos.map(texto) : [];
+  const cuantos = elementos.length === 1 ? "1 elemento" : `${elementos.length} elementos`, uno = elementos.length === 1 ? corto(elementos[0]) : cuantos;
+  const en = (carpeta: unknown) => corto(carpeta) || "la carpeta de trabajo";
+  switch (e.accion) {
+    case "mostrar": return `Mostrar ${en(ruta)} en el explorador`;
+    case "abrir": return con("Abrir", corto(ruta));
+    case "crear_carpeta": return `Crear la carpeta ${corto(nombre)} en ${en(ruta)}`;
+    case "crear_archivo": return `Crear el archivo ${corto(nombre)} en ${en(ruta)}`;
+    case "renombrar": return `Renombrar ${corto(ruta)} a ${corto(nombre)}`;
+    case "copiar": return `Copiar ${uno} a ${en(e.destino)}`;
+    case "mover": return `Mover ${uno} a ${en(e.destino)}`;
+    case "borrar": return con(elementos.length > 3 ? `Borrar ${cuantos}` : "Borrar", corto(elementos.join(", ")));
+    case "papelera": return "Consultar lo borrado";
+    case "restaurar": return `Restaurar ${cuantos}`;
+    default: return "Usar el explorador";
+  }
+}
+
 const LADOS = (e: Entrada) => e.lado === "izquierda" || e.lado === "derecha" ? `a la ${e.lado}` : "";
 const ACCIONES: Record<Servidor, Record<string, Accion>> = {
   // escritorio.ts solo abre programas del menú Inicio, sin argumentos, carpetas y documentos, y nunca cierra una ventana.
   escritorio: {
+    // Solo dentro de la carpeta de trabajo y sin sobrescribir (explorador.ts).
+    explorador: { titulo: tituloExplorador, motivo: delExplorador },
     abrir: { titulo: e => `${con("Abrir", corto(e.que))} ${LADOS(e)}`.trim() },
     ventanas: consulta("Consultar las ventanas abiertas"),
     colocar: { titulo: e => `Colocar una ventana ${LADOS(e)}`.trim() },
@@ -200,6 +252,7 @@ const ETIQUETAS: Record<string, string> = {
   confirm_spend: "Gasto autorizado", confirm_network_exposure: "Apertura a la red autorizada", confirm_kill_untracked: "Cierre de otro servidor autorizado",
   entorno: "Entorno", preparacion: "Preparación, con red", orden: "Orden, sin red", rutas: "Se copiará", segundos: "Tiempo máximo, en segundos",
   wait: "Esperar a que termine", timeout_seconds: "Espera máxima, en segundos",
+  accion: "Acción", ruta: "Ruta", elementos: "Elementos", destino: "Destino", nombre: "Nombre",
 };
 /** Todos los datos de la petición, uno por línea y sin omitir ninguno; el código, al final y tal cual. */
 function detallar({ code, ...resto }: Entrada) {

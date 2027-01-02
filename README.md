@@ -228,7 +228,13 @@ La columna izquierda de la interfaz ampliada muestra la carpeta de trabajo: nave
 - Nunca sobrescribe.
 - Borrar es siempre mandar a la papelera. No borra lo que está en una unidad sin papelera o lo que pasa del 90 % de su tamaño máximo, porque Windows lo destruiría sin avisar.
 - Antes de abrir un programa o un guion, pregunta.
-- Son acciones suyas, no de Claude: no piden permiso.
+- Lo que hace usted en él no pide permiso.
+
+Jarvis también puede manejarlo: mostrar una carpeta o un archivo, abrir documentos (nada que pueda ejecutarse), crear, renombrar, copiar, mover, borrar, y ver y restaurar lo borrado desde él, siempre dentro de la carpeta de trabajo y con el panel siguiendo la carpeta y la selección. Lo hace al momento, salvo:
+
+- Borrar, que se consulta siempre.
+- Crear, renombrar, copiar o mover cuando afecta a la configuración (lo que empieza por «.»), a los archivos que deciden los permisos de Jarvis o a una carpeta que los contiene, y cualquier cambio si la carpeta de trabajo es muy amplia.
+- Lo borrado que estaba fuera de la carpeta de trabajo o en su configuración no lo restaura él: hágalo desde la papelera.
 
 Junto a él, una papelera: lo borrado entra volando y, al pulsarla, se ve la lista con «Restaurar». Solo recoge lo borrado desde este explorador, desde cualquier carpeta de trabajo, y lo anota en `~/.jarvis/papelera.json`. Restaurar no sobrescribe ni crea carpetas; la papelera no se puede vaciar desde Jarvis. Está en `interfaz/papelera.ts`.
 
