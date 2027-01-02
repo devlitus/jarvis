@@ -26,12 +26,16 @@ function programar() {
   clearTimeout(reloj);
   reloj = window.setTimeout(preparar, ESPERA_CAMBIO_MS);
 }
-/** Nombre del micrófono del sistema, o nada si no conviene tenerlo abierto. */
-async function candidato() {
+/** Nombre del micrófono del sistema, sin abrirlo; vacío si no hay permiso. */
+export async function nombreDelSistema() {
   const permiso = await navigator.permissions.query({ name: "microphone" as PermissionName });
   if (permiso.state !== "granted") return ""; // no se pide permiso sin que el usuario haya hecho nada
   const entradas = (await medios.enumerateDevices()).filter(d => d.kind === "audioinput");
-  const nombre = (entradas.find(d => d.deviceId === "default") ?? entradas[0])?.label ?? "";
+  return (entradas.find(d => d.deviceId === "default") ?? entradas[0])?.label ?? "";
+}
+/** El mismo nombre, o nada si no conviene tenerlo abierto. */
+async function candidato() {
+  const nombre = await nombreDelSistema();
   return BLUETOOTH.test(nombre) ? "" : nombre;
 }
 

@@ -5,7 +5,7 @@ import { animarCapsulas, mostrarSandbox } from "./capsula.ts";
 import { animar, escena } from "./escena.ts";
 import { contenidoDe, PAUSA_MS, respuestaDe } from "./ficha.ts";
 import { animarHologramas, mostrarAgentes } from "./hologramas.ts";
-import { devolver, listo, preparar, tomar } from "./microfono.ts";
+import { devolver, listo, nombreDelSistema, preparar, tomar } from "./microfono.ts";
 import { animarPlacas, proyectar } from "./placas.ts";
 import { decir, nivelDeUso, oir, renovacion, type Ficha, type ParaLaPrincipal, type Uso } from "./puente.ts";
 import { interpretar } from "./respuesta.ts";
@@ -140,7 +140,6 @@ setInterval(() => {
 type Pieza = { situacion: "cargando" | "lista" | "error"; detalle: string };
 const piezas: Record<string, Pieza> = { micro: { situacion: "cargando", detalle: "Pedirá permiso la primera vez" } };
 const NOMBRES: Record<string, string> = { micro: "Micrófono", oido: "Transcripción", claude: "Claude", agentes: "Agentes", voz: "Voz", blender: "Blender", comfyui: "ComfyUI", escritorio: "Ventanas", sandbox: "Sandbox" };
-const VISIBLES = ["micro", "claude", "oido", "agentes"]; // las de la franja superior; «oido» y «agentes», solo si fallan
 let sesion = { falta: false, entrando: false }; // de Claude, en la cuenta que se usa
 const entrar = () => { pedir("/sesion", "{}").catch(() => {}); };
 const nodo = (tipo: string, clase: string, texto = "") => Object.assign(document.createElement(tipo), { className: clase, textContent: texto });
@@ -158,20 +157,21 @@ function marcaDe(microfono: string) {
   const nombre = microfono.replace(/^[^(]*? - /, "").replace(/\s*\((?:bluetooth|[\da-f]{4}:[\da-f]{4})\)$/i, "");
   return (/\((.+)\)$/.exec(nombre)?.[1] ?? nombre).replace(/^\d+- /, "").replace(/\s+(?:hands-?free|manos libres).*$/i, "");
 }
+const AURICULARES = /auricular|head(?:set|phone)|earbud|hands-?free|manos libres/i;
 function pintarPiezas() {
-  const mostradas = VISIBLES.filter(k => piezas[k] && (k === "micro" || k === "claude" || piezas[k].situacion === "error"));
-  $("franja").replaceChildren(...mostradas.map(k => {
+  const pintar = (k: string) => {
     const { situacion, detalle } = piezas[k], caja = nodo("p", `dato ${k} ${situacion}`), texto = nodo("span", "detalle", k === "micro" && situacion === "lista" ? marcaDe(detalle) : detalle);
     texto.title = `${NOMBRES[k]}: ${detalle}`;
-    // El micrófono se reconoce por su detalle: el nombre solo se ve cuando falla.
-    caja.append(nodo("b", k === "micro" && situacion !== "error" ? "oculto" : "", NOMBRES[k]), texto);
+    caja.append(nodo("b", "", k === "micro" && situacion === "lista" && AURICULARES.test(detalle) ? "Auriculares" : NOMBRES[k]), texto);
     if (k === "claude" && situacion === "lista" && uso) caja.append(consumoDe(uso));
     if (k === "claude" && sesion.falta) {
       const boton = Object.assign(document.createElement("button"), { textContent: sesion.entrando ? "Termine en el navegador" : "Iniciar sesión", disabled: sesion.entrando, onclick: entrar });
       caja.append(boton);
     }
     return caja;
-  }));
+  };
+  $("piezas").replaceChildren(...["micro", "claude"].filter(k => piezas[k]).map(pintar));
+  $("fallos").replaceChildren(...["oido", "agentes"].filter(k => piezas[k]?.situacion === "error").map(pintar));
 }
 function situar(pieza: string, situacion: Pieza["situacion"], detalle: string) {
   piezas[pieza] = { situacion, detalle };
@@ -179,9 +179,15 @@ function situar(pieza: string, situacion: Pieza["situacion"], detalle: string) {
   pintarPiezas();
   publicar();
 }
+/** El nombre se pide al sistema, sin abrir el micrófono, al empezar y cuando se conecta o se quita alguno. */
+async function nombrarMicrofono() {
+  const nombre = await nombreDelSistema().catch(() => "");
+  if (nombre && !grabacion) situar("micro", "lista", nombre);
+}
+navigator.mediaDevices.addEventListener("devicechange", nombrarMicrofono);
 navigator.permissions.query({ name: "microphone" as PermissionName }).then(p => {
   const ver = () => {
-    if (p.state === "granted") { situar("micro", "lista", "Permitido"); preparar(); }
+    if (p.state === "granted") { situar("micro", "lista", "Permitido"); nombrarMicrofono(); preparar(); }
     if (p.state === "denied") situar("micro", "error", "Bloqueado: permítalo en el icono de la barra de direcciones");
     // Con este título, la aplicación muestra la ventana: la pregunta del navegador no se vería con ella oculta.
     document.title = p.state === "prompt" ? "Jarvis: permiso para el micrófono" : "Jarvis";
@@ -552,11 +558,14 @@ Object.assign(window, {
 
 /* ---------- Controles ---------- */
 function mostrarAjustes(a: { modo: string; voz: boolean }) {
-  document.querySelector<HTMLInputElement>(`[name=modo][value=${a.modo}]`)!.checked = true;
+  $<HTMLSelectElement>("modo").value = a.modo;
   $<HTMLInputElement>("voz").checked = a.voz;
 }
 const ajustar = async (cambio: object) => mostrarAjustes(await (await pedir("/ajustes", JSON.stringify(cambio))).json());
-document.querySelectorAll<HTMLInputElement>("[name=modo]").forEach(r => { r.onchange = () => ajustar({ modo: r.value }); });
+$("modo").onchange = () => {
+  $("modo").blur(); // el espaciador vuelve a servir para hablar
+  ajustar({ modo: $<HTMLSelectElement>("modo").value });
+};
 $("voz").onchange = () => ajustar({ voz: $<HTMLInputElement>("voz").checked });
 
 type Carpeta = { ruta: string; nombre: string };
@@ -565,9 +574,7 @@ function mostrarCarpeta(c: typeof carpeta) {
   carpeta = c;
   const opciones = [c, ...c.recientes].map(({ ruta, nombre }) => Object.assign(new Option(nombre, ruta), { title: ruta }));
   $("carpetas").replaceChildren(...opciones, new Option("Elegir otra…", ""));
-  $("carpeta-nota").textContent = c.amplia ? `${c.ruta}. Es muy amplia: preguntaré antes de cada cambio.` : c.ruta;
-  $("carpeta-nota").classList.toggle("amplia", c.amplia);
-  $("carpeta-nota").title = $("carpeta-nota").textContent!; // a la vista se recorta
+  $("carpeta-nota").hidden = !c.amplia;
   $("carpetas").title = c.ruta;
 }
 $("carpetas").onchange = async () => {
@@ -594,7 +601,7 @@ addEventListener("keyup", e => {
 addEventListener("blur", () => { if (!grabacion?.global) soltar(); });
 $("texto").oninput = () => { if (porRevisar) publicar(); };
 // Tras un clic, los controles sueltan el foco para que el espaciador vuelva a servir para hablar.
-addEventListener("click", e => { if (e.detail) (e.target as HTMLElement).closest<HTMLElement>("button, .modos input, .interruptor input")?.blur(); });
+addEventListener("click", e => { if (e.detail) (e.target as HTMLElement).closest<HTMLElement>("button, .interruptor input")?.blur(); });
 $("escribir").onsubmit = async e => {
   e.preventDefault();
   const texto = $<HTMLInputElement>("texto").value.trim();

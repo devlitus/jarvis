@@ -11,28 +11,28 @@
 <canvas id="escena" aria-hidden="true"></canvas>
 <main class="app">
   <canvas id="haz-aviso" aria-hidden="true"></canvas>
-  <!-- El micrófono, Claude y lo que falle; lo rellena principal.ts. -->
-  <header class="franja" id="franja"></header>
-
-  <!-- Cada «pieza» lleva un marco, que traza placas.ts; su contenido va en «dentro». Con sitio, las de «lado» se sitúan junto
-       a la figura, también desde placas.ts; «data-der» marca las de su derecha y «data-ancla», la altura a la que llega su línea. -->
-  <aside class="lado">
-    <section class="pieza" data-placa="voz" data-ancla=".5"><div class="dentro">
-      <h2>Voz</h2>
-      <div class="modos" role="radiogroup" aria-label="Qué se lee en voz alta">
-        <label><input type="radio" name="modo" value="auto"><span>Auto</span></label>
-        <label><input type="radio" name="modo" value="resumen"><span>Resumen</span></label>
-        <label><input type="radio" name="modo" value="completo"><span>Completo</span></label>
-      </div>
+  <!-- En «piezas», el micrófono y Claude; en «fallos», lo demás que falle. Los rellena principal.ts. -->
+  <header class="franja">
+    <div class="grupo" id="piezas"></div>
+    <div class="ajuste">
+      <label for="modo">Voz</label>
+      <select id="modo" title="Qué se lee en voz alta">
+        <option value="auto">Auto</option>
+        <option value="resumen">Resumen</option>
+        <option value="completo">Completo</option>
+      </select>
       <label class="interruptor"><input type="checkbox" role="switch" id="voz"> Leer en voz alta</label>
-    </div></section>
-    <section class="pieza" data-placa="carpeta" data-der data-ancla=".5"><div class="dentro">
-      <h2><label for="carpetas">Carpeta de trabajo</label></h2>
-      <select id="carpetas"></select>
-      <p class="nota" id="carpeta-nota"></p>
-    </div></section>
-  </aside>
+    </div>
+    <div class="ajuste">
+      <label for="carpetas">Carpeta de trabajo</label>
+      <select id="carpetas" aria-describedby="carpeta-nota"></select>
+      <span id="carpeta-nota" title="Es una carpeta muy amplia: preguntaré antes de cada cambio" hidden>Muy amplia: preguntaré</span>
+    </div>
+    <div class="grupo" id="fallos"></div>
+  </header>
 
+  <!-- Cada «pieza» lleva un marco, que traza placas.ts; su contenido va en «dentro». «data-der» marca las que están a la derecha
+       de la figura y «data-ancla», la altura a la que llega su línea. -->
   <section class="centro">
     <div class="nucleo" id="nucleo"></div>
     <ul class="hologramas" id="hologramas" aria-label="Subagentes en marcha"></ul>
